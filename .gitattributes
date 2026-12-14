@@ -1,0 +1,4 @@
+# Store text files with LF line endings in the repository; Git converts them to
+# the platform's line endings on checkout, so Windows and Linux agree on which
+# files changed.
+* text=auto

@@ -249,6 +249,7 @@ src/fastchaid/_native/
   - It stays in Cython throughout, with bounds-checked debug builds and typed arrays.
   - scikit-learn's tree code uses the same pattern (several .pyx files connected through .pxd files, calling each other at C speed).
   - One door from Python (`_entry`) keeps the internals private.
+  - Exception (Agreed 15 Dec 2026, build plan): each compiled module may also expose a few small Python-callable test functions (names starting with `_test_`), used only by the test suite, so statistics, tables and merging can be tested on their own; library code still goes through `_entry` only.
   - The math lives in a plain C header, the easiest piece to check against the formulas.
 - Python/C boundary:
   - Data passes once per fit without copying (codes as 1-2 byte integers column by column, row indexes, target, weights).

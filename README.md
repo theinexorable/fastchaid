@@ -10,7 +10,19 @@ Fast CHAID decision trees and CHAID ensembles for Python, with a scikit-learn co
 
 ## Status
 
-Design phase: no code yet. The agreed design is recorded in [docs/developer/design.md](docs/developer/design.md). The first release will be 0.1.0.
+In development; not yet usable. The agreed design is recorded in [docs/developer/design.md](docs/developer/design.md). The first release will be 0.1.0.
+
+## Building from source
+
+Needs Python 3.12+ and a C compiler (on Windows: Visual Studio Build Tools, "Desktop development with C++").
+
+```
+pip install meson-python meson ninja cython pytest
+pip install -e . --no-build-isolation
+pytest
+```
+
+After changing a Cython file, the next `import fastchaid` recompiles it automatically.
 
 ## Licence
 
