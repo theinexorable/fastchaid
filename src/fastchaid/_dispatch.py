@@ -321,3 +321,23 @@ def bootstrap(seed, stream, f, draws):
 
 def choose_subset(seed, stream, p, k):
     return _entry.choose_subset(seed, stream, p, k)
+
+
+def reroute(tree, codes, n_codes, rows, start, j, k):
+    """Importance re-routing (see ``_entry.reroute``)."""
+    return _entry.reroute(tree.feature, tree.first_child, tree.map_offset, tree.map, codes,
+                          n_codes, np.ascontiguousarray(rows, dtype=np.intp),
+                          np.ascontiguousarray(start, dtype=np.intp), j, k)
+
+
+def run_tasks(calls, n_jobs=-1):
+    """Runs ``(function, *args)`` tuples on threads; results in order."""
+    workers = min(n_workers(n_jobs), max(1, len(calls)))
+    if workers <= 1:
+        return [fn(*args) for fn, *args in calls]
+    cancel = np.zeros(1, dtype=np.int32)
+    pool = _Pool(workers, cancel)
+    try:
+        return pool.run(calls)
+    finally:
+        pool.close()

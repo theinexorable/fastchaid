@@ -637,6 +637,15 @@ Properties are not stored in the instance, so the checks pass, and `clone` / `ge
 
 **Saving a model:** both importances are stored on the model at `fit` and saved with it; no training data is kept or saved.
 
+### 11.5 As built (build step 10, 15 Dec 2026)
+- `feature_importances_` (CSI) and the private result behind `predictor_importance` are computed at the end of every `fit` (single trees and ensembles), as agreed; `feature_importance` and `predictor_importance` are read-only properties that raise `NotFittedError` before `fit`.
+- **Groups (Proposed):** every category / bin code of predictor j that occurs in the training data is its own group. Codes that every tree routes the same way have equal means, and splitting a group into parts with equal means leaves the weighted variance unchanged, so this gives exactly the value of the coarser groups without having to find them.
+- **Re-routing:** only rows whose path meets a split on j are re-routed, from their topmost such split (compiled `fc_reroute`); the other rows' contribution does not depend on j's value and cancels in the variance. One task per (tree, predictor) on the thread pool.
+- **Ensembles:** for the linear combining rules (voting, SAMME's weighted vote shares, highest mean probability, mean) each tree's part is computed separately and summed; for the others (highest probability, median, AdaBoost's weighted median) the combined prediction is recomputed for every (predictor, code), as agreed.
+- **Classifier:** S_j per class, averaged over the classes whose predicted probability varies.
+- **Checked** against the brute-force definition (every row predicted with column j set to each value) for single trees (nominal, ordinal, continuous; with frequency weights and missing values) and for every ensemble rule: equal to about 1e-9. CSI checked by hand for both target types and for the ensemble averaging rules.
+- **Cost:** about 20% of a single tree's fit (400,000 rows x 20 predictors: 0.7 s of 3.4 s on 2 threads).
+
 ## 12. Baseline benchmark: the old prototype vs scikit-learn (11 Dec 2026)
 The numbers fastchaid has to beat. Measured on the **old prototype** (the pre-restart Cython code, kept only for experiments), not on fastchaid, which is not written yet. The script (`bench.py`) becomes `tests/test_bench_baseline.py` (section 9.4), so the same comparison is re-run on fastchaid.
 

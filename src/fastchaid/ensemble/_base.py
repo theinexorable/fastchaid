@@ -7,7 +7,7 @@ import numbers
 
 import numpy as np
 
-from .. import _dispatch
+from .. import _dispatch, _importance
 from .._estimators import (
     _COMMON_DOC,
     _CHAIDBase,
@@ -152,7 +152,31 @@ class _EnsembleBase(_CHAIDBase):
                 delattr(self, name)
         if opts.kind == "bagging" and opts.oob is not False:
             _bagging.out_of_bag(self, d, opts, f_eff, inbag)
+        self.feature_importances_ = _importance.csi(self.trees_, self.n_features_in_,
+                                                    self.estimator_weights_)
+        self._predictor_importance = _importance.predictor_importance(
+            self.trees_, self._linear_outputs(), d.codes, d.rows, d.f, d.n_codes,
+            n_jobs=self.n_jobs, combined=self._combined_from_nodes)
         return self
+
+    def _linear_outputs(self):
+        """Per-tree node outputs whose sum is the combined prediction, or
+        None if the combining rule is not linear (section 11.2)."""
+        rule, M = self.combining_rule_, len(self.trees_)
+        w = self.estimator_weights_
+        if rule == "mean":
+            return [t.mean / M for t in self.trees_]
+        if rule == "highest_mean_probability":
+            return [t.proba / M for t in self.trees_]
+        if rule in ("voting", "samme"):
+            share = np.ones(M) / M if rule == "voting" else w / w.sum()
+            return [np.eye(t.n_classes)[t.node_prediction()] * share[i]
+                    for i, t in enumerate(self.trees_)]
+        return None
+
+    def _combined_from_nodes(self, nodes):
+        out = self._combine_block(self._tree_outputs(nodes), 0)
+        return out if self._target == "continuous" else out[1]
 
     # -- prediction through all trees, in row blocks
     def _block_size(self):

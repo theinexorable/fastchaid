@@ -54,7 +54,7 @@ from ._merge cimport (
     FC_T_NOMINAL,
     FC_T_ORDINAL,
 )
-from ._predict cimport fc_apply
+from ._predict cimport fc_apply, fc_reroute
 from ._random cimport fc_bootstrap_counts, fc_choose_subset, fc_rng, fc_rng_seed
 from ._stats cimport FC_LIKELIHOOD, FC_PEARSON
 from ._tables cimport FC_CHUNK, code_t, fc_n_chunks
@@ -789,3 +789,41 @@ def apply(const int[::1] feature, const Py_ssize_t[::1] first_child,
                      &map[0] if map.shape[0] > 0 else NULL,
                      &codes[0, 0], n, start, end, &out[0])
     return result
+
+
+def reroute(const int[::1] feature, const Py_ssize_t[::1] first_child,
+            const Py_ssize_t[::1] map_offset, const int[::1] map,
+            const code_t[:, ::1] codes, const int[::1] n_codes,
+            const Py_ssize_t[::1] rows, const Py_ssize_t[::1] start, int j, int k):
+    """Nodes where rows end when started at ``start`` (their topmost node
+    splitting on predictor j) with predictor j's code replaced by k."""
+    cdef Py_ssize_t m = rows.shape[0], nn = feature.shape[0], n = codes.shape[1], i, p, c
+    if start.shape[0] != m:
+        raise ValueError("rows and start differ in length")
+    if codes.shape[0] != n_codes.shape[0] or not (0 <= j < n_codes.shape[0]) \
+            or not (0 <= k < n_codes[j]):
+        raise ValueError("bad predictor or code")
+    if first_child.shape[0] != nn or map_offset.shape[0] != nn:
+        raise ValueError("tree arrays differ in length")
+    for i in range(nn):
+        p = feature[i]
+        if p < 0:
+            continue
+        if p >= n_codes.shape[0] or map_offset[i] < 0 or map_offset[i] + n_codes[p] > map.shape[0]:
+            raise ValueError("the tree does not fit the data")
+        for c in range(n_codes[p]):
+            if map[map_offset[i] + c] >= 0 and (first_child[i] <= i or
+                                                first_child[i] + map[map_offset[i] + c] >= nn):
+                raise ValueError("the tree arrays are not consistent")
+    for i in range(m):
+        if not (0 <= rows[i] < n) or not (0 <= start[i] < nn):
+            raise ValueError("row or start node out of range")
+    _check_codes(codes, n_codes)
+    out = np.empty(m, dtype=np.intp)
+    cdef Py_ssize_t[::1] ov = out
+    if m > 0:
+        with nogil:
+            fc_reroute(&feature[0], &first_child[0], &map_offset[0],
+                       &map[0] if map.shape[0] > 0 else NULL, &codes[0, 0], n,
+                       &rows[0], &start[0], m, j, k, &ov[0])
+    return out

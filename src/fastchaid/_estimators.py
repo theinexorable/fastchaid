@@ -12,7 +12,7 @@ import warnings
 
 import numpy as np
 
-from . import _dispatch, _encode
+from . import _dispatch, _encode, _importance
 from ._compat import (
     HAS_SKLEARN,
     NotFittedError,
@@ -228,6 +228,20 @@ class _CHAIDBase:
             warnings.warn(f"X has feature names, but {type(self).__name__} was fitted "
                           "without feature names", UserWarning, stacklevel=3)
         return self.encoder_.transform(X, check_names=False)
+    # -- importances (section 11.4: read-only properties, results stored by fit)
+    @property
+    def feature_importance(self):
+        """Alias of ``feature_importances_`` (chi-square importance, CSI)."""
+        self._check_fitted()
+        return self.feature_importances_
+
+    @property
+    def predictor_importance(self):
+        """Exact variance-based importance (SPSS's "predictor importance"
+        measure, computed exactly), from the training data; sums to 1."""
+        self._check_fitted()
+        return self._predictor_importance
+
     def _wrap(self, X, values, columns=None):
         if getattr(self, "_output", "default") == "pandas" and is_dataframe(X):
             if values.ndim == 1:
@@ -245,6 +259,10 @@ class _SingleTree(_CHAIDBase):
         d = self._prepare_fit(X, y, sample_weight, case_weight)
         arrays = self._grow(d, _dispatch.GrowSettings(**d.settings_kw))
         self.tree_ = Tree(arrays, self._target, d.n_classes)
+        self.feature_importances_ = _importance.csi([self.tree_], self.n_features_in_)
+        out = self.tree_.mean if self._target == "continuous" else self.tree_.proba
+        self._predictor_importance = _importance.predictor_importance(
+            [self.tree_], [out], d.codes, d.rows, d.f, d.n_codes, n_jobs=self.n_jobs)
         return d, arrays
 
     # -- using the fitted tree
