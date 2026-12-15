@@ -14,11 +14,13 @@ def fit(est, d, opts, f_eff):
     in-bag bits per tree)."""
     draws = max(1, int(round(float(f_eff.sum()))))
     n = len(f_eff)
+    # all rows usable with weight 1: uniform draws, no weighted search
+    f_draw = None if bool(np.all(f_eff == 1.0)) else f_eff
 
     def task(m):
         def run(n_jobs):
-            fm = _dispatch.bootstrap(opts.seed, _base.stream(_base.TAG_BOOTSTRAP, m), f_eff,
-                                     draws)
+            fm = _dispatch.bootstrap(opts.seed, _base.stream(_base.TAG_BOOTSTRAP, m), f_draw,
+                                     draws, n)
             rows = np.flatnonzero(fm > 0)
             use, extra = None, {}
             if opts.k is not None and opts.scope == "tree":

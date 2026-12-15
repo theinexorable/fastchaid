@@ -37,6 +37,10 @@ def is_series(obj):
     return HAS_PANDAS and isinstance(obj, pd.Series)
 
 
+def is_categorical(obj):
+    return is_series(obj) and isinstance(obj.dtype, pd.CategoricalDtype)
+
+
 def is_pandas(obj):
     return is_dataframe(obj) or is_series(obj)
 

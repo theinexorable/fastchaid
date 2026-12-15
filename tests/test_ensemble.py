@@ -107,7 +107,7 @@ def test_bagging_trees_see_bootstrap_samples():
     X, y, _ = data(2, n=1000)
     m = fce.CHAIDClassifier(n_estimators=5).fit(X, y)
     for i, t in enumerate(m.trees_):
-        fm = D.bootstrap(666, _base.stream(_base.TAG_BOOTSTRAP, i), np.ones(1000), 1000)
+        fm = D.bootstrap(666, _base.stream(_base.TAG_BOOTSTRAP, i), None, 1000, 1000)
         assert t.n_node_samples[0] == 1000
         y_codes = np.searchsorted(m.classes_, y)
         np.testing.assert_allclose(t.class_counts[0], np.bincount(y_codes, weights=fm,
@@ -126,7 +126,7 @@ def test_out_of_bag_rows_are_the_zero_weight_rows():
     X, y, _ = data(4, n=600)
     m = fce.CHAIDClassifier(n_estimators=4, out_of_bag=True,
                             combining_rule="highest_mean_probability").fit(X, y)
-    inbag = np.array([D.bootstrap(666, _base.stream(_base.TAG_BOOTSTRAP, i), np.ones(600), 600)
+    inbag = np.array([D.bootstrap(666, _base.stream(_base.TAG_BOOTSTRAP, i), None, 600, 600)
                       > 0 for i in range(4)])
     never_out = inbag.all(axis=0)
     assert np.isnan(m.oob_decision_function_[never_out]).all()

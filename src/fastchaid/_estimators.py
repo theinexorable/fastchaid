@@ -17,6 +17,7 @@ from ._compat import (
     HAS_SKLEARN,
     NotFittedError,
     data_conversion_warning,
+    is_categorical,
     is_dataframe,
     pd,
     sklearn_tags,
@@ -624,15 +625,21 @@ def _reject_complex(cols):
 def _reject_objects(cols):
     # values of object columns must be scalars (strings, numbers, booleans,
     # or missing); a dict or list would otherwise fail deep inside encoding
+    ok = (str, bytes, numbers.Number, np.generic, type(None))
     for c in cols:
-        arr = c.to_numpy() if hasattr(c, "to_numpy") else np.asarray(c)
-        if arr.dtype != object:
+        dtype = getattr(c, "dtype", None)
+        if is_categorical(c):
+            values = np.asarray(c.cat.categories, dtype=object)
+        elif dtype is not None and dtype != object:
             continue
-        for v in arr:
-            if not (v is None or isinstance(v, (str, bytes, numbers.Number, np.generic))
-                    or _encode._is_missing_scalar(v)):
-                raise TypeError(f"argument must be a string or a number, not "
-                                f"'{type(v).__name__}'")
+        else:
+            values = c.to_numpy() if hasattr(c, "to_numpy") else np.asarray(c)
+            if values.dtype != object:
+                continue
+        for t in set(map(type, values)):
+            if not issubclass(t, ok) and not any(_encode._is_missing_scalar(v)
+                                                 for v in values if type(v) is t):
+                raise TypeError(f"argument must be a string or a number, not '{t.__name__}'")
 
 
 def _target_vector(y, n):

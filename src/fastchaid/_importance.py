@@ -71,14 +71,57 @@ def csi(trees, n_features, weights=None):
 
 def topmost_split(tree, j):
     """For every node: its topmost ancestor-or-self that splits on j, or -1."""
-    top = np.full(tree.node_count, -1, dtype=np.intp)
-    for v in range(tree.node_count):           # breadth-first: parents first
-        p = tree.parent[v]
-        if p >= 0 and top[p] >= 0:
-            top[v] = top[p]
-        elif tree.feature[v] == j:
-            top[v] = v
-    return top
+    return _TreeInfo(tree).top(j)
+
+
+class _TreeInfo:
+    """Per-tree arrays shared by the importance of all predictors, computed
+    level by level (nodes are numbered breadth first, parents first)."""
+
+    def __init__(self, tree):
+        self.tree = tree
+        nn = tree.node_count
+        self.depth = tree.depth
+        self.levels = [np.flatnonzero(tree.depth == d) for d in range(int(tree.depth.max()) + 1)]
+        self._top = {}
+
+    def top(self, j):
+        if j not in self._top:
+            t = self.tree
+            top = np.where(t.feature == j, np.arange(t.node_count), -1)
+            for nodes in self.levels[1:]:
+                parent_top = top[t.parent[nodes]]
+                top[nodes] = np.where(parent_top >= 0, parent_top, top[nodes])
+            self._top[j] = top
+        return self._top[j]
+
+    def branching_cost(self, j):
+        t = self.tree
+        cost = np.ones(t.node_count)
+        for nodes in reversed(self.levels[:-1]):
+            split = nodes[t.feature[nodes] >= 0]
+            for v in split:
+                kids = cost[t.first_child[v]:t.first_child[v] + t.n_children[v]]
+                cost[v] = 1 + (kids.sum() if t.feature[v] == j else kids.max())
+        return float(cost.max())
+
+    def code_paths(self, j, K):
+        t = self.tree
+        nn = t.node_count
+        cpath = np.ones((nn, K), dtype=bool)
+        stop = np.zeros((nn, K), dtype=bool)
+        jn = np.flatnonzero(t.feature == j)
+        if len(jn) == 0:
+            return cpath, stop
+        maps = t.map[t.map_offset[jn][:, None] + np.arange(K)]      # (|jn|, K)
+        stop[jn] = maps < 0
+        cond = np.ones((nn, K), dtype=bool)
+        for row, v in enumerate(jn):
+            kids = np.arange(t.first_child[v], t.first_child[v] + t.n_children[v])
+            cond[kids] = maps[row][None, :] == np.arange(len(kids))[:, None]
+        for nodes in self.levels[1:]:
+            cpath[nodes] = cpath[t.parent[nodes]] & cond[nodes]
+        return cpath, stop
 
 
 def predictor_importance(trees, outputs, codes, rows, f, n_codes, n_jobs=-1,
@@ -124,8 +167,10 @@ def predictor_importance(trees, outputs, codes, rows, f, n_codes, n_jobs=-1,
     if outputs is not None:
         calls = []
         for i, t in enumerate(trees):
-            for j in set(int(p) for p in t.feature[t.feature >= 0]):
-                calls.append((_tree_batch, t, outputs[i], X, n_codes, base[i], fw, j, shares[j]))
+            info = _TreeInfo(t)
+            for j in sorted(set(int(p) for p in t.feature[t.feature >= 0])):
+                calls.append((_tree_batch, info, outputs[i], X, n_codes, base[i], fw, j,
+                              shares[j]))
         results = _dispatch.run_tasks(calls, n_jobs)
         E = {j: 0.0 for j in used}
         for (_, t, _o, _x, _n, _b, _f, j, _s), A in zip(calls, results):
@@ -150,34 +195,49 @@ def predictor_importance(trees, outputs, codes, rows, f, n_codes, n_jobs=-1,
     return S / total if total > 0 else S
 
 
-def _tree_batch(tree, out, X, n_codes, base, fw, j, share):
+def _tree_batch(info, out, X, n_codes, base, fw, j, share):
     """Per code k of predictor j: sum over the re-routed rows of f x output
-    (the other rows' contribution does not depend on k)."""
-    top = topmost_split(tree, j)[base]
+    (the other rows' contribution does not depend on k).
+
+    All codes at once: each re-routed row is followed once, branching at the
+    nodes that split on j (compiled ``jweights``); a code's sum then only
+    needs which branches it takes at those nodes (``cpath``). Falls back to
+    routing every row once per code when branching would cost more."""
+    tree = info.tree
+    top = info.top(j)[base]
     aff = np.flatnonzero(top >= 0)
     width = out.shape[1] if out.ndim == 2 else 1
-    A = np.zeros((len(share), width))
+    out2 = out.reshape(len(out), width)
+    K = len(share)
+    A = np.zeros((K, width))
     if len(aff) == 0:
         return A
     start = top[aff]
     fa = fw[aff]
-    for k in np.flatnonzero(share > 0):
-        nodes = _dispatch.reroute(tree, X, n_codes, aff, start, j, int(k))
-        A[k] = (fa @ out[nodes].reshape(len(aff), width))
+    if info.branching_cost(j) > 4 * K:
+        for k in np.flatnonzero(share > 0):
+            nodes = _dispatch.reroute(tree, X, n_codes, aff, start, j, int(k), check_codes=False)
+            A[k] = fa @ out2[nodes]
+        return A
+    w_end, w_jstop = _dispatch.jweights(tree, X, n_codes, aff, start, fa, j)
+    cpath, stop = info.code_paths(j, K)
+    A = (cpath * w_end[:, None]).T @ out2 + ((cpath & stop) * w_jstop[:, None]).T @ out2
+    A[share <= 0] = 0.0
     return A
 
 
 def _combined_batch(trees, X, n_codes, base, fw, j, share, combined):
     """Per code k of predictor j: sum over all rows of f x the combined
     prediction with every tree re-routed."""
-    tops = [topmost_split(t, j)[base[i]] for i, t in enumerate(trees)]
+    tops = [_TreeInfo(t).top(j)[base[i]] for i, t in enumerate(trees)]
     out = None
     for k in np.flatnonzero(share > 0):
         nodes = base.copy()
         for i, t in enumerate(trees):
             aff = np.flatnonzero(tops[i] >= 0)
             if len(aff):
-                nodes[i, aff] = _dispatch.reroute(t, X, n_codes, aff, tops[i][aff], j, int(k))
+                nodes[i, aff] = _dispatch.reroute(t, X, n_codes, aff, tops[i][aff], j, int(k),
+                                                  check_codes=False)
         F2 = _blocks(combined, nodes).reshape(len(fw), -1)
         if out is None:
             out = np.zeros((len(share), F2.shape[1]))

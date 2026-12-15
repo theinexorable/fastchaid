@@ -143,9 +143,14 @@ def spss_bin_cuts(values, weights, max_bins=10):
     weights = np.asarray(weights, dtype=float)
     if values.size == 0:
         return np.empty(0)
-    order = np.argsort(values, kind="stable")
-    v, w = values[order], weights[order]
-    uniq, start = np.unique(v, return_index=True)
+    if np.all(weights == 1.0):            # the common case: one sort, no gather
+        v = np.sort(values)
+        w = np.ones(len(v))
+    else:                                 # equal values' weights are summed: any order
+        order = np.argsort(values)
+        v, w = values[order], weights[order]
+    start = np.flatnonzero(np.concatenate([[True], v[1:] != v[:-1]]))
+    uniq = v[start]
     wu = np.add.reduceat(w, start)
     total = wu.sum()
     cf_prev = np.concatenate([[0.0], np.cumsum(wu)[:-1]])

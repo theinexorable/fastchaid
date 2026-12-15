@@ -34,15 +34,17 @@ GrowSettings = _entry.GrowSettings
 @dataclass(frozen=True)
 class Thresholds:
     """Work thresholds of the adaptive dispatch, in row x predictor units
-    (one unit is one code read while building a table; about 150 million
-    per second and thread). Measured by ``tests/test_bench_dispatch.py``."""
+    (one unit is one code read while building a table). Measured by
+    ``tests/test_bench_dispatch.py`` (Linux x86-64, 15 Dec 2026: about 0.9
+    billion units per second and thread, pool start-up 0.3 ms, 13 us per
+    task); Windows values to be measured on the owner's machine."""
 
     #: below this, a whole fit (or the rest of a tree) runs sequentially
-    fit: int = 2_000_000
+    fit: int = 4_000_000
     #: a node with more work than this gets one task per predictor
-    big_node: int = 400_000
+    big_node: int = 2_000_000
     #: small nodes are batched into tasks of about this much work
-    batch: int = 200_000
+    batch: int = 250_000
     #: rows to route through a tree per prediction task
     predict_rows: int = 50_000
 
@@ -315,19 +317,31 @@ def apply_trees(trees, codes, n_codes):
     return out
 
 
-def bootstrap(seed, stream, f, draws):
-    return _entry.bootstrap(seed, stream, np.ascontiguousarray(f, dtype=np.float64), draws)
+def bootstrap(seed, stream, f, draws, n=None):
+    """Bootstrap counts; f=None draws uniformly from n rows."""
+    return _entry.bootstrap(seed, stream, None if f is None else
+                            np.ascontiguousarray(f, dtype=np.float64), draws, n)
 
 
 def choose_subset(seed, stream, p, k):
     return _entry.choose_subset(seed, stream, p, k)
 
 
-def reroute(tree, codes, n_codes, rows, start, j, k):
+def reroute(tree, codes, n_codes, rows, start, j, k, check_codes=True):
     """Importance re-routing (see ``_entry.reroute``)."""
     return _entry.reroute(tree.feature, tree.first_child, tree.map_offset, tree.map, codes,
                           n_codes, np.ascontiguousarray(rows, dtype=np.intp),
-                          np.ascontiguousarray(start, dtype=np.intp), j, k)
+                          np.ascontiguousarray(start, dtype=np.intp), j, k, check_codes)
+
+
+def jweights(tree, codes, n_codes, rows, start, f, j):
+    """Importance weights of all codes of predictor j at once (see
+    ``_entry.jweights``)."""
+    return _entry.jweights(tree.feature, tree.first_child, tree.n_children, tree.map_offset,
+                           tree.map, codes, n_codes,
+                           np.ascontiguousarray(rows, dtype=np.intp),
+                           np.ascontiguousarray(start, dtype=np.intp),
+                           np.ascontiguousarray(f, dtype=np.float64), j)
 
 
 def run_tasks(calls, n_jobs=-1):

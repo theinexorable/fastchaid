@@ -54,7 +54,7 @@ from ._merge cimport (
     FC_T_NOMINAL,
     FC_T_ORDINAL,
 )
-from ._predict cimport fc_apply, fc_reroute
+from ._predict cimport fc_apply, fc_jweights, fc_reroute
 from ._random cimport fc_bootstrap_counts, fc_choose_subset, fc_rng, fc_rng_seed
 from ._stats cimport FC_LIKELIHOOD, FC_PEARSON
 from ._tables cimport FC_CHUNK, code_t, fc_n_chunks
@@ -710,10 +710,11 @@ def grow_tree(const code_t[:, ::1] codes, const int[::1] n_codes, const int[::1]
     return g.result()
 
 
-def bootstrap(seed, stream, const double[::1] f, Py_ssize_t draws):
+def bootstrap(seed, stream, const double[::1] f, Py_ssize_t draws, n_rows=None):
     """Bootstrap replicate as frequency weights: ``draws`` rows drawn with
-    replacement, row i with probability f[i] / sum(f) (f[i] <= 0: never)."""
-    cdef Py_ssize_t n = f.shape[0]
+    replacement, row i with probability f[i] / sum(f) (f[i] <= 0: never);
+    with f=None, uniformly from n_rows rows."""
+    cdef Py_ssize_t n = f.shape[0] if f is not None else int(n_rows)
     cdef fc_rng rng
     out = np.zeros(n, dtype=np.float64)
     cum = np.empty(max(n, 1), dtype=np.float64)
@@ -724,7 +725,8 @@ def bootstrap(seed, stream, const double[::1] f, Py_ssize_t draws):
                 <uint64_t>(int(stream) & 0xFFFFFFFFFFFFFFFF))
     if n > 0:
         with nogil:
-            fc_bootstrap_counts(&rng, &f[0], n, draws, &ov[0], &cv[0])
+            fc_bootstrap_counts(&rng, &f[0] if f is not None else NULL, n, draws,
+                                &ov[0], &cv[0])
     return out
 
 
@@ -794,9 +796,12 @@ def apply(const int[::1] feature, const Py_ssize_t[::1] first_child,
 def reroute(const int[::1] feature, const Py_ssize_t[::1] first_child,
             const Py_ssize_t[::1] map_offset, const int[::1] map,
             const code_t[:, ::1] codes, const int[::1] n_codes,
-            const Py_ssize_t[::1] rows, const Py_ssize_t[::1] start, int j, int k):
+            const Py_ssize_t[::1] rows, const Py_ssize_t[::1] start, int j, int k,
+            bint check_codes=True):
     """Nodes where rows end when started at ``start`` (their topmost node
-    splitting on predictor j) with predictor j's code replaced by k."""
+    splitting on predictor j) with predictor j's code replaced by k.
+    check_codes=False skips the scan of ``codes`` when the caller has
+    already checked them (the importance runs many calls on one matrix)."""
     cdef Py_ssize_t m = rows.shape[0], nn = feature.shape[0], n = codes.shape[1], i, p, c
     if start.shape[0] != m:
         raise ValueError("rows and start differ in length")
@@ -818,7 +823,8 @@ def reroute(const int[::1] feature, const Py_ssize_t[::1] first_child,
     for i in range(m):
         if not (0 <= rows[i] < n) or not (0 <= start[i] < nn):
             raise ValueError("row or start node out of range")
-    _check_codes(codes, n_codes)
+    if check_codes:
+        _check_codes(codes, n_codes)
     out = np.empty(m, dtype=np.intp)
     cdef Py_ssize_t[::1] ov = out
     if m > 0:
@@ -827,3 +833,35 @@ def reroute(const int[::1] feature, const Py_ssize_t[::1] first_child,
                        &map[0] if map.shape[0] > 0 else NULL, &codes[0, 0], n,
                        &rows[0], &start[0], m, j, k, &ov[0])
     return out
+
+
+def jweights(const int[::1] feature, const Py_ssize_t[::1] first_child,
+             const int[::1] n_children, const Py_ssize_t[::1] map_offset,
+             const int[::1] map, const code_t[:, ::1] codes, const int[::1] n_codes,
+             const Py_ssize_t[::1] rows, const Py_ssize_t[::1] start, const double[::1] f,
+             int j):
+    """(w_end, w_jstop) per node for predictor j (see _predict.pxd); the
+    tree and codes must already have been checked (by apply)."""
+    cdef Py_ssize_t m = rows.shape[0], nn = feature.shape[0], n = codes.shape[1], i
+    if start.shape[0] != m or f.shape[0] != m:
+        raise ValueError("rows, start and f differ in length")
+    if n_children.shape[0] != nn or first_child.shape[0] != nn or map_offset.shape[0] != nn:
+        raise ValueError("tree arrays differ in length")
+    for i in range(nn):
+        if feature[i] >= 0 and (first_child[i] <= i or first_child[i] + n_children[i] > nn
+                                or feature[i] >= codes.shape[0]):
+            raise ValueError("the tree arrays are not consistent")
+    for i in range(m):
+        if not (0 <= rows[i] < n) or not (0 <= start[i] < nn):
+            raise ValueError("row or start node out of range")
+    w_end = np.zeros(nn, dtype=np.float64)
+    w_jstop = np.zeros(nn, dtype=np.float64)
+    stack = np.empty(nn + 1, dtype=np.intp)
+    cdef double[::1] we = w_end, wj = w_jstop
+    cdef Py_ssize_t[::1] st = stack
+    if m > 0:
+        with nogil:
+            fc_jweights(&feature[0], &first_child[0], &n_children[0], &map_offset[0],
+                        &map[0] if map.shape[0] > 0 else NULL, &codes[0, 0], n, &rows[0],
+                        &start[0], &f[0], m, j, &we[0], &wj[0], &st[0])
+    return w_end, w_jstop
