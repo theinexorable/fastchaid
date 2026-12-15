@@ -4,10 +4,16 @@ py.install_sources(
   subdir: 'fastchaid/_native',
 )
 
-py.extension_module(
-  '_entry',
-  '_entry.pyx',
-  cython_args: cython_args,
-  install: true,
-  subdir: 'fastchaid/_native',
-)
+# _distributions.h and the .pxd files are found next to the .pyx files.
+native_inc = include_directories('.')
+
+foreach name : ['_entry', '_stats']
+  py.extension_module(
+    name,
+    name + '.pyx',
+    cython_args: cython_args,
+    include_directories: native_inc,
+    install: true,
+    subdir: 'fastchaid/_native',
+  )
+endforeach

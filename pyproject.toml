@@ -44,7 +44,7 @@ Repository = "https://github.com/theinexorable/fastchaid"
 # environment: pip install -e . --no-build-isolation
 build = ["meson-python>=0.18", "meson>=1.5", "ninja", "Cython>=3.1"]
 # Test-only (design record, section 4). The docs group is added with the docs (build plan step 12).
-test = ["pytest>=8", "scipy", "scikit-learn", "pandas"]
+test = ["pytest>=8", "scipy", "mpmath", "scikit-learn", "pandas"]
 dev = [{ include-group = "build" }, { include-group = "test" }]
 
 [tool.pytest.ini_options]

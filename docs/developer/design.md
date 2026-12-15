@@ -89,7 +89,7 @@ A parameter selects how the two algorithm differences between the sources are ha
 - **Runtime (required):** numpy only.
 - **Optional, fully supported when installed:** pandas (section 4a), scikit-learn (ecosystem integration).
 - **Build only:** meson-python (with Meson and Ninja), Cython, numpy headers, and a C compiler (section 9.6). Users on Windows x64 and Linux (x64, ARM) install prebuilt wheels and need no compiler; macOS users install from source, which needs Apple's command-line compiler tools (section 13.3).
-- **Tests only:** pytest, scipy (reference values), scikit-learn, pandas.
+- **Tests only:** pytest, scipy and mpmath (reference values; mpmath gives 50-digit values far in the tail), scikit-learn, pandas.
 - **Docs only:** Zensical (pinned version) and mkdocstrings-python (section 9.5).
 
 ## 4a. pandas support: Agreed
@@ -106,6 +106,7 @@ pandas is **optional but first-class**: with pandas installed, the library works
 ## 5. Performance backend: Agreed
 **Cython** compiled code for summary-table building, category merging (Kass steps 2-3, Exhaustive CHAID), all statistical tests, the **tree-growing loop itself** and prediction (organisation: section 9.3). The chi-square and F p-values come from the library's own C functions, computed in log space so they stay exact where scipy's `logsf` underflows to -inf. No scipy at runtime.
 - Reason: a prototype measured 250-1000x faster than pure Python.
+- **Accuracy of the p-values (build step 1, 15 Dec 2026):** log p-values agree with 50-digit mpmath values to about 1e-14 of max(1, |log p|) over chi-square df 1-5000 and F df (1-200, 1-400,000, also non-integer), including tails far beyond where scipy returns -inf. Two techniques make this hold for the F test with many rows: Temme's form of the prefactors (no subtraction of large, nearly equal numbers), and, when x is close to 1 and the result is small, a continued fraction in double-double arithmetic that keeps x = 1 - y exact. Cost: about 0.1 us per chi-square p-value, 0.3-0.6 us per F p-value, up to about 7 us in the F tail with many rows. The build forbids fused multiply-add contraction (`-ffp-contract=off`), so results do not depend on compiler or CPU.
 - Why the growing loop is compiled too: in an ensemble, Python overhead per node (~50-100 us) multiplies by trees x nodes (e.g. 500 x 200 = 100,000 node steps, 5-10 s of pure overhead), so a whole tree must grow inside one compiled call. The baseline benchmark (section 12) confirmed this: with Python driving the tree, threads gave the prototype almost nothing.
 - Rejected: Numba (heavy llvmlite dependency, JIT warm-up), Rust/PyO3 (second language and toolchain), pure Python (too slow).
 
