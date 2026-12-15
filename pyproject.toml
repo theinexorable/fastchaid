@@ -56,3 +56,21 @@ pythonpath = ["tests"]  # lets tests import the reference implementation (tests/
 addopts = ["--import-mode=importlib", "-ra"]
 markers = ["benchmark: speed measurements; skipped unless pytest is run with --benchmark"]
 xfail_strict = true
+
+# Release wheels (design record, section 13.2): Windows x64 natively, Linux
+# x64 and ARM (manylinux) through Docker; CPython 3.12-3.14 and the
+# free-threaded 3.13t / 3.14t. Each wheel is installed and tested once built.
+[tool.cibuildwheel]
+build = "cp312-* cp313-* cp313t-* cp314-* cp314t-*"
+skip = "*-musllinux_* *-win32 *_i686"
+enable = ["cpython-freethreading"]
+build-frontend = "build"
+test-requires = ["pytest>=8", "scipy", "mpmath", "scikit-learn", "pandas"]
+test-sources = ["tests"]
+test-command = "pytest -q -p no:cacheprovider tests"
+
+[tool.cibuildwheel.windows]
+archs = ["AMD64"]
+
+[tool.cibuildwheel.linux]
+archs = ["x86_64", "aarch64"]
