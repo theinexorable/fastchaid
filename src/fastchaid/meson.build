@@ -4,4 +4,10 @@ py.install_sources(
   subdir: 'fastchaid',
 )
 
+py.install_sources(
+  ['ensemble/__init__.py', 'ensemble/_bagging.py', 'ensemble/_base.py',
+   'ensemble/_boosting.py', 'ensemble/_combine.py', 'ensemble/_measures.py'],
+  subdir: 'fastchaid/ensemble',
+)
+
 subdir('_native')

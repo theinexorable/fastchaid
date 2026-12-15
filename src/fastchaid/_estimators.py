@@ -24,6 +24,14 @@ from ._compat import (
 from ._tree import Tree
 
 _METHODS = ("chaid", "exhaustive")
+
+
+class _FitData:
+    """Encoded training data of one fit (not kept after fit)."""
+
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
 _COMPAT = ("kass", "spss")
 _CHI2 = ("pearson", "likelihood")
 
@@ -83,8 +91,12 @@ class _CHAIDBase:
             self._output = transform
         return self
 
-    def _settings(self, n_classes):
+    def _settings(self, n_classes, **extra):
         """Checks the parameters (at fit time) and packs them."""
+        return _dispatch.GrowSettings(**self._settings_kw(n_classes), **extra)
+
+    def _settings_kw(self, n_classes):
+        """The checked tree parameters as GrowSettings keyword arguments."""
         p = self.get_params()
         _choice("method", p["method"], _METHODS)
         _choice("compat", p["compat"], _COMPAT)
@@ -112,7 +124,7 @@ class _CHAIDBase:
                   max_nodes=p["max_nodes"], eps=float(p["epsilon"]),
                   max_iter=int(p["max_iterations"]))
         if self._target == "continuous":
-            return _dispatch.GrowSettings(target="continuous", **kw)
+            return dict(target="continuous", **kw)
         _choice("chi2", p["chi2"], _CHI2)
         scores = p["scores"]
         if scores is not None:
@@ -121,8 +133,8 @@ class _CHAIDBase:
                 raise ValueError("scores apply only to an ordinal target")
             if scores.ndim != 1 or len(scores) != n_classes or not np.isfinite(scores).all():
                 raise ValueError(f"scores needs {n_classes} finite values, one per class")
-        return _dispatch.GrowSettings(target=self._target, n_classes=max(1, n_classes), chi2=p["chi2"],
-                            scores=scores, **kw)
+        return dict(target=self._target, n_classes=max(1, n_classes), chi2=p["chi2"],
+                    scores=scores, **kw)
 
     # -- fitting
     def _target_codes(self, y, n):
@@ -130,7 +142,9 @@ class _CHAIDBase:
         attributes. Implemented by the subclasses."""
         raise NotImplementedError
 
-    def _fit_tree(self, X, y, sample_weight, case_weight):
+    def _prepare_fit(self, X, y, sample_weight, case_weight):
+        """Checks and encodes the training data once (shared by all trees of
+        an ensemble); sets the fitted input attributes."""
         if X is None:
             raise ValueError("X must not be None")
         _reject_sparse(X)
@@ -151,7 +165,7 @@ class _CHAIDBase:
             if w is not None and not (w > 0).any():
                 raise ValueError(f"{name}: all weights are zero (or missing); at least one "
                                  "must be positive")
-        settings = self._settings(n_classes)
+        settings_kw = self._settings_kw(n_classes)
         encoder = _encode.Encoder()
         pred_missing = encoder.missing_matrix(X)
         usable = _encode.usable_rows(y_missing, pred_missing, f, cw)
@@ -162,21 +176,31 @@ class _CHAIDBase:
                     max_bins=self.max_bins, row_mask=usable)
         codes = encoder.transform(X, check_names=False)
         n_codes, kind, missing_code = encoder.arrays()
-        arrays = _dispatch.grow_tree(codes, n_codes, kind, missing_code, y_codes, f, cw,
-                                     np.flatnonzero(usable), settings, n_jobs=self.n_jobs)
         self.encoder_ = encoder
-        self.tree_ = Tree(arrays, self._target, n_classes)
         self.n_features_in_ = encoder.n_features
         if from_df and all(isinstance(c, str) for c in X.columns):
             self.feature_names_in_ = np.asarray(names, dtype=object)
         elif hasattr(self, "feature_names_in_"):
             del self.feature_names_in_
         self.n_samples_fit_ = float(f[usable].sum()) if f is not None else int(usable.sum())
-        return codes, arrays, usable
+        return _FitData(codes=codes, n_codes=n_codes, kind=kind, missing_code=missing_code,
+                        y=y_codes, y_raw=y, f=f, cw=cw, usable=usable,
+                        rows=np.flatnonzero(usable), n_classes=n_classes,
+                        settings_kw=settings_kw)
 
-    # -- using the fitted tree
+    def _grow(self, d, settings, f=None, cw=None, rows=None, use_predictor=None,
+              n_jobs=None):
+        arrays = _dispatch.grow_tree(d.codes, d.n_codes, d.kind, d.missing_code, d.y,
+                                     d.f if f is None else f, d.cw if cw is None else cw,
+                                     d.rows if rows is None else rows, settings,
+                                     use_predictor=use_predictor,
+                                     n_jobs=self.n_jobs if n_jobs is None else n_jobs)
+        return arrays
+
+    _fitted_attribute = "tree_"   # the attribute that exists once fitted
+
     def _check_fitted(self):
-        if not hasattr(self, "tree_"):
+        if not hasattr(self, self._fitted_attribute):
             raise NotFittedError(f"This {type(self).__name__} instance is not fitted yet. "
                                  "Call 'fit' with appropriate arguments before using this "
                                  "estimator.")
@@ -204,7 +228,26 @@ class _CHAIDBase:
             warnings.warn(f"X has feature names, but {type(self).__name__} was fitted "
                           "without feature names", UserWarning, stacklevel=3)
         return self.encoder_.transform(X, check_names=False)
+    def _wrap(self, X, values, columns=None):
+        if getattr(self, "_output", "default") == "pandas" and is_dataframe(X):
+            if values.ndim == 1:
+                return pd.Series(values, index=X.index)
+            return pd.DataFrame(values, index=X.index, columns=columns)
+        return values
 
+    # -- readable exports
+
+
+class _SingleTree(_CHAIDBase):
+    """Fitting, routing and exports of one tree."""
+
+    def _fit_tree(self, X, y, sample_weight, case_weight):
+        d = self._prepare_fit(X, y, sample_weight, case_weight)
+        arrays = self._grow(d, _dispatch.GrowSettings(**d.settings_kw))
+        self.tree_ = Tree(arrays, self._target, d.n_classes)
+        return d, arrays
+
+    # -- using the fitted tree
     def apply(self, X):
         """Node where each row of X ends, as an int array.
 
@@ -214,14 +257,6 @@ class _CHAIDBase:
         codes = self._codes(X)
         return _dispatch.apply(self.tree_, codes, self.encoder_.arrays()[0], n_jobs=self.n_jobs)
 
-    def _wrap(self, X, values, columns=None):
-        if getattr(self, "_output", "default") == "pandas" and is_dataframe(X):
-            if values.ndim == 1:
-                return pd.Series(values, index=X.index)
-            return pd.DataFrame(values, index=X.index, columns=columns)
-        return values
-
-    # -- readable exports
     def _classes_for_export(self):
         return None
 
@@ -254,6 +289,71 @@ class _CHAIDBase:
         """Depth of the fitted tree (the root alone has depth 0)."""
         self._check_fitted()
         return self.tree_.max_depth
+
+
+class _ClassifierMixin:
+    """Target handling and scoring shared by the single-tree and ensemble
+    classifiers."""
+
+    _target = "nominal"
+    _estimator_type = "classifier"
+
+    def _target_codes(self, y, n):
+        _choice("target", self.target, ("nominal", "ordinal"))
+        self._target = self.target
+        if not _encode.is_series(y) and np.asarray(y).dtype.kind == "f" \
+                and _float_looks_continuous(np.asarray(y)):
+            raise ValueError("Unknown label type: the target looks continuous; "
+                             "use CHAIDRegressor for a continuous target")
+        if not _encode.is_series(y) and np.asarray(y).dtype.kind == "f" \
+                and np.isinf(np.asarray(y)).any():
+            raise ValueError("Input y contains infinity.")
+        codes, classes = _encode.encode_classes(y, ordinal=self.target == "ordinal")
+        self.classes_ = classes
+        self.n_classes_ = len(classes)
+        return codes, codes < 0, len(classes)
+
+    def score(self, X, y, sample_weight=None):
+        """Accuracy (weighted by ``sample_weight``)."""
+        pred = np.asarray(self.predict(X))
+        y = np.asarray(_target_vector(y, len(pred)))
+        w = _weights(sample_weight, len(pred), "sample_weight")
+        hit = (pred == y).astype(float)
+        return float(np.average(hit, weights=w))
+
+    def _classes_for_export(self):
+        return [str(c) for c in self.classes_]
+
+    def __sklearn_tags__(self):
+        tags = super().__sklearn_tags__()
+        tags.classifier_tags.multi_class = True
+        return tags
+
+
+class _RegressorMixin:
+    """Target handling and scoring shared by the single-tree and ensemble
+    regressors."""
+
+    _target = "continuous"
+    _estimator_type = "regressor"
+
+    def _target_codes(self, y, n):
+        values = _encode.encode_values(y)
+        if np.isinf(values).any():
+            raise ValueError("Input y contains infinity.")
+        return values, np.isnan(values), 1
+
+    def score(self, X, y, sample_weight=None):
+        """Coefficient of determination R^2 (weighted by ``sample_weight``)."""
+        pred = np.asarray(self.predict(X), dtype=float)
+        y = np.asarray(_target_vector(y, len(pred)), dtype=float)
+        w = _weights(sample_weight, len(pred), "sample_weight")
+        w = np.ones(len(y)) if w is None else w
+        ss_res = np.sum(w * (y - pred) ** 2)
+        ss_tot = np.sum(w * (y - np.average(y, weights=w)) ** 2)
+        if ss_tot == 0:
+            return 1.0 if ss_res == 0 else 0.0
+        return float(1 - ss_res / ss_tot)
 
 
 _COMMON_DOC = """
@@ -300,7 +400,7 @@ _COMMON_DOC = """
 """
 
 
-class CHAIDClassifier(_CHAIDBase):
+class CHAIDClassifier(_ClassifierMixin, _SingleTree):
     __doc__ = """CHAID decision tree classifier (nominal or ordinal target).
 
     Parameters
@@ -332,9 +432,6 @@ class CHAIDClassifier(_CHAIDBase):
     predictor value, or without a positive weight are not used (SPSS "blank
     handling").
     """
-    _target = "nominal"
-    _estimator_type = "classifier"
-
     def __init__(self, target="nominal", *, method="chaid", compat="kass", alpha_merge=0.05,
                  alpha_split=0.05, resplit=False, alpha_split_merge=0.049, min_parent=100,
                  min_child=50, max_depth=5, max_nodes=1000, chi2="pearson", scores=None,
@@ -357,21 +454,6 @@ class CHAIDClassifier(_CHAIDBase):
         self.max_bins = max_bins
         self.predictor_types = predictor_types
         self.n_jobs = n_jobs
-
-    def _target_codes(self, y, n):
-        _choice("target", self.target, ("nominal", "ordinal"))
-        self._target = self.target
-        if not _encode.is_series(y) and np.asarray(y).dtype.kind == "f" \
-                and _float_looks_continuous(np.asarray(y)):
-            raise ValueError("Unknown label type: the target looks continuous; "
-                             "use CHAIDRegressor for a continuous target")
-        if not _encode.is_series(y) and np.asarray(y).dtype.kind == "f" \
-                and np.isinf(np.asarray(y)).any():
-            raise ValueError("Input y contains infinity.")
-        codes, classes = _encode.encode_classes(y, ordinal=self.target == "ordinal")
-        self.classes_ = classes
-        self.n_classes_ = len(classes)
-        return codes, codes < 0, len(classes)
 
     def fit(self, X, y, sample_weight=None, case_weight=None):
         """Grows the tree.
@@ -405,24 +487,8 @@ class CHAIDClassifier(_CHAIDBase):
         nodes = self.apply(X)
         return self._wrap(X, self.classes_[self.tree_.node_prediction()[nodes]])
 
-    def score(self, X, y, sample_weight=None):
-        """Accuracy (weighted by ``sample_weight``)."""
-        pred = np.asarray(self.predict(X))
-        y = np.asarray(_target_vector(y, len(pred)))
-        w = _weights(sample_weight, len(pred), "sample_weight")
-        hit = (pred == y).astype(float)
-        return float(np.average(hit, weights=w))
 
-    def _classes_for_export(self):
-        return [str(c) for c in self.classes_]
-
-    def __sklearn_tags__(self):
-        tags = super().__sklearn_tags__()
-        tags.classifier_tags.multi_class = True
-        return tags
-
-
-class CHAIDRegressor(_CHAIDBase):
+class CHAIDRegressor(_RegressorMixin, _SingleTree):
     __doc__ = """CHAID decision tree regressor (continuous target, ANOVA F tests).
 
     Parameters
@@ -441,9 +507,6 @@ class CHAIDRegressor(_CHAIDBase):
     ``fit`` takes ``sample_weight`` (frequency weights) and ``case_weight``
     (SPSS case weights: means and sums of squares are weighted by them).
     """
-    _target = "continuous"
-    _estimator_type = "regressor"
-
     def __init__(self, *, method="chaid", compat="kass", alpha_merge=0.05, alpha_split=0.05,
                  resplit=False, alpha_split_merge=0.049, min_parent=100, min_child=50,
                  max_depth=5, max_nodes=1000, epsilon=0.001, max_iterations=100, max_bins=10,
@@ -463,12 +526,6 @@ class CHAIDRegressor(_CHAIDBase):
         self.max_bins = max_bins
         self.predictor_types = predictor_types
         self.n_jobs = n_jobs
-
-    def _target_codes(self, y, n):
-        values = _encode.encode_values(y)
-        if np.isinf(values).any():
-            raise ValueError("Input y contains infinity.")
-        return values, np.isnan(values), 1
 
     def fit(self, X, y, sample_weight=None, case_weight=None):
         """Grows the tree.
@@ -495,18 +552,6 @@ class CHAIDRegressor(_CHAIDBase):
         """Weighted mean of the node where each row ends."""
         nodes = self.apply(X)
         return self._wrap(X, self.tree_.mean[nodes])
-
-    def score(self, X, y, sample_weight=None):
-        """Coefficient of determination R^2 (weighted by ``sample_weight``)."""
-        pred = np.asarray(self.predict(X), dtype=float)
-        y = np.asarray(_target_vector(y, len(pred)), dtype=float)
-        w = _weights(sample_weight, len(pred), "sample_weight")
-        w = np.ones(len(y)) if w is None else w
-        ss_res = np.sum(w * (y - pred) ** 2)
-        ss_tot = np.sum(w * (y - np.average(y, weights=w)) ** 2)
-        if ss_tot == 0:
-            return 1.0 if ss_res == 0 else 0.0
-        return float(1 - ss_res / ss_tot)
 
 
 # ---------------------------------------------------------------------------

@@ -22,6 +22,8 @@
 #   row_start, row_end     the node's segment of the regrouped row array
 
 from ._merge cimport fc_category_data, fc_merge_result, fc_merge_settings, fc_target_info
+from libc.stdint cimport uint64_t
+
 from ._tables cimport code_t
 
 cdef enum:
@@ -71,6 +73,10 @@ ctypedef struct fc_grow_settings:
     Py_ssize_t max_nodes   # <= 0: no limit
     Py_ssize_t chunk_size  # rows per table chunk (FC_CHUNK)
     const unsigned char *use_predictor   # P flags, or NULL for all
+    int node_k             # > 0: a random subset of node_k of the allowed
+                           # predictors at every node (feature_scope="node")
+    uint64_t seed          # random stream of node n: (seed, stream + n)
+    uint64_t stream
 
 # Per-thread scratch memory.
 ctypedef struct fc_scratch:
@@ -155,6 +161,12 @@ cdef void fc_split_map(const fc_data *d, Py_ssize_t p, const int *group_of,
 cdef int fc_node_prepare(const fc_data *d, const fc_grow_settings *gs, fc_scratch *s,
                          const code_t *zeros, const Py_ssize_t *rows, fc_tree *t,
                          Py_ssize_t node, int *present) noexcept nogil
+
+# Predictors that may split `node`: use_predictor, and with node_k > 0 a
+# random subset of them drawn from the node's own stream. mask gets P flags;
+# returns how many are set, or FC_NO_MEMORY.
+cdef int fc_node_predictors(const fc_data *d, const fc_grow_settings *gs, Py_ssize_t node,
+                            unsigned char *mask) noexcept nogil
 
 # True if result a (predictor pa) beats b (predictor pb; pb < 0: no result):
 # smaller adjusted p, then smaller unadjusted p, then lower predictor.

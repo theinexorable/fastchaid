@@ -10,6 +10,7 @@ from sklearn.pipeline import make_pipeline  # noqa: E402
 from sklearn.preprocessing import FunctionTransformer  # noqa: E402
 from sklearn.utils.estimator_checks import parametrize_with_checks  # noqa: E402
 
+import fastchaid.ensemble as fce  # noqa: E402
 from fastchaid import CHAIDClassifier, CHAIDRegressor  # noqa: E402
 
 # small trees can only split if the size limits allow it on the checks' data
@@ -48,3 +49,23 @@ def test_inside_sklearn_tools():
     grid = GridSearchCV(CHAIDRegressor(min_parent=20, min_child=10),
                         {"max_depth": [1, 3]}, cv=3).fit(X, X[:, 0] * 2.0 + y)
     assert grid.best_params_["max_depth"] in (1, 3)
+
+
+def bagging_expected_failures(estimator):
+    # bootstrap samples drawn with weights are not the samples drawn from
+    # repeated rows (scikit-learn's random forests have the same exception)
+    if getattr(estimator, "ensemble", None) != "boosting" and \
+            type(estimator).__name__ == "CHAIDClassifier":
+        return {"check_sample_weight_equivalence_on_dense_data":
+                "bootstrap samples differ between weights and repeated rows"}
+    return {}
+
+
+@parametrize_with_checks([
+    fce.CHAIDClassifier(n_estimators=3, **SMALL),
+    fce.CHAIDRegressor(n_estimators=3, **SMALL),
+    fce.CHAIDClassifier(ensemble="boosting", n_estimators=3, **SMALL),
+    fce.CHAIDRegressor(ensemble="boosting", n_estimators=3, **SMALL),
+], expected_failed_checks=bagging_expected_failures)
+def test_sklearn_checks_ensembles(estimator, check):
+    check(estimator)

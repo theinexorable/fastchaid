@@ -167,7 +167,6 @@ def grow_tree(codes, n_codes, kind, missing_code, y, f, cw, rows, settings,
 
 
 def _grow_levels(g, pool, th, n_pred):
-    predictors = g.used_predictors()
     while True:
         a, b = g.level
         sizes = g.node_sizes(a, b)
@@ -205,9 +204,10 @@ def _grow_levels(g, pool, th, n_pred):
             tested = [node for node in big if worth[node]]
             calls, merges = [], []
             for node in tested:
+                predictors = g.node_predictors(node)
                 n_rows = int(sizes[node - a])
                 n_chunks = g.n_chunks(node)
-                parts = min(n_chunks, -(-2 * pool.workers // len(predictors)))
+                parts = min(n_chunks, -(-2 * pool.workers // max(1, len(predictors))))
                 if parts <= 1 or n_rows * n_pred < 4 * th.big_node:
                     calls += [(g.eval_predictor, node, p) for p in predictors]
                     continue
@@ -264,3 +264,60 @@ def apply(tree, codes, n_codes, n_jobs=-1, thresholds=None):
     finally:
         pool.close()
     return out
+
+
+# ---------------------------------------------------------------------------
+# Many trees, and work over row blocks (ensembles)
+
+
+def grow_many(tasks, n_jobs=-1):
+    """Runs tree-growing tasks; each task is called as ``task(n_jobs)`` and
+    returns its result. With at least as many tasks as threads, one task per
+    thread, each growing sequentially; otherwise the tasks run one after
+    another, each using all threads inside its tree (section 8). Results come
+    back in task order and do not depend on the path."""
+    workers = n_workers(n_jobs)
+    if workers == 1 or len(tasks) <= 1:
+        return [task(1 if workers == 1 else workers) for task in tasks]
+    if len(tasks) < workers:
+        return [task(workers) for task in tasks]
+    cancel = np.zeros(1, dtype=np.int32)
+    pool = _Pool(workers, cancel)
+    try:
+        return pool.run([(task, 1) for task in tasks])
+    finally:
+        pool.close()
+
+
+def map_blocks(fn, n, block, n_jobs=-1):
+    """``[fn(start, end) for each block of rows]``, blocks on threads."""
+    starts = list(range(0, n, block)) or [0]
+    calls = [(fn, s, min(s + block, n)) for s in starts]
+    workers = min(n_workers(n_jobs), len(calls))
+    if workers <= 1:
+        return [fn(*args) for _, *args in calls]
+    cancel = np.zeros(1, dtype=np.int32)
+    pool = _Pool(workers, cancel)
+    try:
+        return pool.run(calls)
+    finally:
+        pool.close()
+
+
+def apply_trees(trees, codes, n_codes):
+    """(n_trees, n) nodes where each row of ``codes`` ends, tree by tree
+    (sequential; called inside a row-block task)."""
+    codes = np.ascontiguousarray(codes, dtype=np.uint16)
+    out = np.empty((len(trees), codes.shape[1]), dtype=np.intp)
+    for m, tree in enumerate(trees):
+        out[m] = _entry.apply(tree.feature, tree.first_child, tree.map_offset, tree.map,
+                              codes, n_codes)
+    return out
+
+
+def bootstrap(seed, stream, f, draws):
+    return _entry.bootstrap(seed, stream, np.ascontiguousarray(f, dtype=np.float64), draws)
+
+
+def choose_subset(seed, stream, p, k):
+    return _entry.choose_subset(seed, stream, p, k)

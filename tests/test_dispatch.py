@@ -148,3 +148,32 @@ def test_cancel_flag_from_another_thread():
     threading.Timer(0.3, lambda: flag.__setitem__(0, 1)).start()
     with pytest.raises(KeyboardInterrupt):
         g.grow_rest()
+
+
+def test_node_subsets_on_every_path():
+    X, n_codes, kind, miss, y, f, cw, _ = make_data(6)
+    rows = np.arange(X.shape[1])
+    gs = E.GrowSettings(n_classes=3, min_parent=60, min_child=30, chunk_size=1024,
+                        node_k=2, seed=12345, stream=7 << 32)
+    base = E.grow_tree(X, n_codes, kind, miss, y, f, cw, rows, gs)
+    used = set(base["feature"][base["feature"] >= 0])
+    assert len(used) >= 3          # different nodes see different subsets
+    for th in (TINY, CHUNKY):
+        same(D.grow_tree(X, n_codes, kind, miss, y, f, cw, rows, gs, n_jobs=3,
+                         thresholds=th), base)
+    other = E.grow_tree(X, n_codes, kind, miss, y, f, cw, rows,
+                        E.GrowSettings(n_classes=3, min_parent=60, min_child=30,
+                                       node_k=2, seed=999, stream=7 << 32))
+    assert not np.array_equal(other["feature"], base["feature"]) or \
+        not np.array_equal(other["map"], base["map"])
+
+
+def test_random_helpers():
+    f = np.ones(1000)
+    a = E.bootstrap(666, 3, f, 1000)
+    assert a.sum() == 1000 and np.array_equal(a, E.bootstrap(666, 3, f, 1000))
+    assert not np.array_equal(a, E.bootstrap(666, 4, f, 1000))
+    f[:500] = 0
+    assert E.bootstrap(1, 1, f, 1000)[:500].sum() == 0
+    s = E.choose_subset(5, 1, 10, 4)
+    assert len(set(s)) == 4 and list(s) == sorted(s) and s.max() < 10

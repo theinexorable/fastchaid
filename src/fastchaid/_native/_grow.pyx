@@ -21,6 +21,7 @@ from libc.string cimport memcpy, memset
 
 from ._distributions cimport FC_ORDINAL
 from ._merge cimport FC_T_CONTINUOUS, fc_merge_predictor
+from ._random cimport fc_choose_subset, fc_rng, fc_rng_seed
 from ._stats cimport fc_moments_combine
 from ._tables cimport (
     fc_count_chunk,
@@ -337,6 +338,39 @@ cdef int fc_node_prepare(const fc_data *d, const fc_grow_settings *gs, fc_scratc
     return FC_R_SPLIT
 
 
+cdef int fc_node_predictors(const fc_data *d, const fc_grow_settings *gs, Py_ssize_t node,
+                            unsigned char *mask) noexcept nogil:
+    cdef Py_ssize_t p
+    cdef int q = 0, k, i
+    cdef int *pool
+    cdef int *chosen
+    cdef int *tmp
+    cdef fc_rng rng
+    for p in range(d.P):
+        mask[p] = 1 if gs.use_predictor == NULL or gs.use_predictor[p] != 0 else 0
+        q += mask[p]
+    if gs.node_k <= 0 or gs.node_k >= q:
+        return q
+    k = gs.node_k
+    pool = <int *>malloc(3 * (q + 1) * sizeof(int))
+    if pool == NULL:
+        return FC_NO_MEMORY
+    chosen = pool + q + 1
+    tmp = chosen + q + 1
+    i = 0
+    for p in range(d.P):
+        if mask[p]:
+            pool[i] = <int>p
+            i += 1
+        mask[p] = 0
+    fc_rng_seed(&rng, gs.seed, gs.stream + <uint64_t>node)
+    fc_choose_subset(&rng, q, k, chosen, tmp)
+    for i in range(k):
+        mask[pool[chosen[i]]] = 1
+    free(pool)
+    return k
+
+
 cdef bint fc_better(const fc_merge_result *a, Py_ssize_t pa, const fc_merge_result *b,
                     Py_ssize_t pb) noexcept nogil:
     if pb < 0:
@@ -356,15 +390,23 @@ cdef int fc_node_best(const fc_data *d, const fc_grow_settings *gs, fc_scratch *
     cdef int g
     cdef fc_merge_result res
     cdef bint cont = gs.ti.target_type == FC_T_CONTINUOUS
+    cdef unsigned char *mask = <unsigned char *>malloc(d.P + 1)
     best_p[0] = -1
+    if mask == NULL:
+        return FC_NO_MEMORY
+    if fc_node_predictors(d, gs, node, mask) < 0:
+        free(mask)
+        return FC_NO_MEMORY
     for p in range(d.P):
-        if gs.use_predictor != NULL and gs.use_predictor[p] == 0:
+        if mask[p] == 0:
             continue
         if cancel != NULL and cancel[0] != 0:
+            free(mask)
             return FC_CANCELLED
         g = fc_eval_predictor(d, gs, s, p, rows, t.row_start[node], t.row_end[node],
                               0 if cont else present, group_tmp, &res)
         if g < 0:
+            free(mask)
             return g
         if g < 2:
             continue
@@ -372,6 +414,7 @@ cdef int fc_node_best(const fc_data *d, const fc_grow_settings *gs, fc_scratch *
             best_p[0] = p
             best[0] = res
             memcpy(best_group, group_tmp, d.n_codes[p] * sizeof(int))
+    free(mask)
     return FC_OK
 
 

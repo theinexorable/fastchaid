@@ -9,6 +9,7 @@ import cython
 import numpy as np
 
 from libc.math cimport isfinite
+from libc.stdint cimport uint64_t
 from libc.string cimport memcpy, memset
 
 from ._distributions cimport FC_NOMINAL, FC_ORDINAL
@@ -26,6 +27,7 @@ from ._grow cimport (
     fc_node_best,
     fc_node_decide,
     fc_node_partition,
+    fc_node_predictors,
     fc_node_prepare,
     fc_node_split,
     fc_scratch,
@@ -53,6 +55,7 @@ from ._merge cimport (
     FC_T_ORDINAL,
 )
 from ._predict cimport fc_apply
+from ._random cimport fc_bootstrap_counts, fc_choose_subset, fc_rng, fc_rng_seed
 from ._stats cimport FC_LIKELIHOOD, FC_PEARSON
 from ._tables cimport FC_CHUNK, code_t, fc_n_chunks
 
@@ -93,7 +96,7 @@ cdef class GrowSettings:
                  double alpha_split_merge=0.049, double alpha_split=0.05,
                  double min_parent=100.0, double min_child=50.0, max_depth=5,
                  max_nodes=1000, int exact_split_limit=12,
-                 Py_ssize_t chunk_size=FC_CHUNK):
+                 Py_ssize_t chunk_size=FC_CHUNK, int node_k=0, seed=0, stream=0):
         memset(&self.gs, 0, sizeof(fc_grow_settings))
         if target not in ("nominal", "ordinal", "continuous"):
             raise ValueError(f"unknown target type {target!r}")
@@ -134,6 +137,11 @@ cdef class GrowSettings:
         self.gs.max_nodes = 0 if max_nodes is None else max_nodes
         self.gs.chunk_size = chunk_size
         self.gs.use_predictor = NULL
+        if node_k < 0:
+            raise ValueError("node_k must be >= 0")
+        self.gs.node_k = node_k
+        self.gs.seed = <uint64_t>(int(seed) & 0xFFFFFFFFFFFFFFFF)
+        self.gs.stream = <uint64_t>(int(stream) & 0xFFFFFFFFFFFFFFFF)
 
     @property
     def n_classes(self):
@@ -368,6 +376,15 @@ cdef class Grower:
     def n_chunks(self, Py_ssize_t node):
         return fc_n_chunks(self.t.row_start[node], self.t.row_end[node], self.gs.chunk_size)
 
+    def node_predictors(self, Py_ssize_t node):
+        """Predictors that may split `node` (with feature_scope="node", the
+        node's random subset)."""
+        mask = np.zeros(max(1, self.d.P), dtype=np.uint8)
+        cdef unsigned char[::1] mv = mask
+        if fc_node_predictors(&self.d, &self.gs, node, &mv[0]) < 0:
+            raise MemoryError()
+        return [p for p in range(self.d.P) if mv[p]]
+
     def used_predictors(self):
         return [p for p in range(self.d.P)
                 if self.gs.use_predictor == NULL or self.gs.use_predictor[p] != 0]
@@ -561,9 +578,13 @@ cdef class Grower:
         if k < 0:
             raise ValueError("not a big node of this level")
         pd.best_p = -1
+        mask = np.zeros(max(1, self.d.P), dtype=np.uint8)
+        cdef unsigned char[::1] mv = mask
+        if fc_node_predictors(&self.d, &self.gs, node, &mv[0]) < 0:
+            raise MemoryError()
         if self._worth_testing(node):
             for p in range(self.d.P):
-                if self.gs.use_predictor != NULL and self.gs.use_predictor[p] == 0:
+                if mv[p] == 0:
                     continue
                 slot = k * self.d.P + p
                 if self.big_res[slot].n_groups < 2:
@@ -687,6 +708,39 @@ def grow_tree(const code_t[:, ::1] codes, const int[::1] n_codes, const int[::1]
                use_predictor, cancel)
     g.grow_rest()
     return g.result()
+
+
+def bootstrap(seed, stream, const double[::1] f, Py_ssize_t draws):
+    """Bootstrap replicate as frequency weights: ``draws`` rows drawn with
+    replacement, row i with probability f[i] / sum(f) (f[i] <= 0: never)."""
+    cdef Py_ssize_t n = f.shape[0]
+    cdef fc_rng rng
+    out = np.zeros(n, dtype=np.float64)
+    cum = np.empty(max(n, 1), dtype=np.float64)
+    cdef double[::1] ov = out, cv = cum
+    if draws < 0:
+        raise ValueError("draws must be >= 0")
+    fc_rng_seed(&rng, <uint64_t>(int(seed) & 0xFFFFFFFFFFFFFFFF),
+                <uint64_t>(int(stream) & 0xFFFFFFFFFFFFFFFF))
+    if n > 0:
+        with nogil:
+            fc_bootstrap_counts(&rng, &f[0], n, draws, &ov[0], &cv[0])
+    return out
+
+
+def choose_subset(seed, stream, int p, int k):
+    """k distinct predictors of 0..p-1 (sorted), from the given stream."""
+    cdef fc_rng rng
+    if not (0 <= k <= p):
+        raise ValueError("need 0 <= k <= p")
+    out = np.zeros(max(k, 1), dtype=np.int32)
+    tmp = np.zeros(max(p, 1), dtype=np.int32)
+    cdef int[::1] ov = out, tv = tmp
+    fc_rng_seed(&rng, <uint64_t>(int(seed) & 0xFFFFFFFFFFFFFFFF),
+                <uint64_t>(int(stream) & 0xFFFFFFFFFFFFFFFF))
+    if k > 0:
+        fc_choose_subset(&rng, p, k, &ov[0], &tv[0])
+    return out[:k]
 
 
 def apply(const int[::1] feature, const Py_ssize_t[::1] first_child,
