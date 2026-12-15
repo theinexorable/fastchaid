@@ -327,3 +327,134 @@ def merge_predictor(n=None, w=None, W=None, mean=None, M2=None, N=None, *,
     out.update(logp=lp, stat=res["stat"], log_bonferroni=log_bonferroni(ctx, c, len(groups)),
                adj_logp=adjusted(lp, ctx, c, len(groups)))
     return out
+
+
+# --------------------------------------------------------------------------
+# Whole trees (build step 6): breadth-first growing with Kass step 4 and the
+# SPSS stopping rules, as described in _grow.pyx.
+
+
+def split_map(group_of, kind, missing_code):
+    out = list(group_of)
+    if kind != 1:
+        return out
+    mc = missing_code if 0 <= missing_code < len(out) else len(out)
+    for k in range(mc):
+        if group_of[k] >= 0:
+            continue
+        lower = [group_of[i] for i in range(k - 1, -1, -1) if group_of[i] >= 0]
+        upper = [group_of[i] for i in range(k + 1, mc) if group_of[i] >= 0]
+        out[k] = lower[0] if lower else (upper[0] if upper else -1)
+    return out
+
+
+def grow_tree(codes, n_codes, kind, missing_code, y, f=None, cw=None, rows=None, *,
+              target="nominal", n_classes=2, chi2="pearson", scores=None, eps=1e-3,
+              max_iter=100, method="chaid", compat="kass", alpha_merge=0.05,
+              resplit=False, alpha_split_merge=0.049, alpha_split=0.05,
+              min_parent=100.0, min_child=50.0, max_depth=5, max_nodes=1000,
+              exact_split_limit=12, use_predictor=None):
+    """Returns a list of node dicts in breadth-first order."""
+    codes = np.asarray(codes)
+    P, n = codes.shape
+    f = np.ones(n) if f is None else np.asarray(f, float)
+    rows = np.arange(n) if rows is None else np.asarray(rows)
+    cont = target == "continuous"
+    J = 1 if cont else n_classes
+    log_alpha = math.log(alpha_split) if alpha_split > 0 else -math.inf
+    nodes = [dict(parent=-1, depth=0, rows=rows)]
+    i = 0
+    while i < len(nodes):
+        node = nodes[i]
+        r = node["rows"]
+        fr = f[r]
+        if cont:
+            yr = np.asarray(y, float)[r]
+            wf = fr * (1.0 if cw is None else np.asarray(cw, float)[r])
+            W = wf.sum()
+            mean = (wf * yr).sum() / W if W > 0 else 0.0
+            M2 = (wf * (yr - mean) ** 2).sum()
+            node["value"] = [W, mean, M2, fr.sum()]
+            size, present = fr.sum(), (2 if M2 > 0 else 1)
+        else:
+            yr = np.asarray(y)[r]
+            cnt = np.bincount(yr, weights=fr, minlength=J)
+            node["value"] = list(cnt)
+            size, present = cnt.sum(), int((cnt > 0).sum())
+        node.update(feature=-1, children=[], map=None, split=None)
+        reason = "split"
+        if max_depth is not None and node["depth"] >= max_depth:
+            reason = "max_depth"
+        elif size < min_parent:
+            reason = "min_parent"
+        elif present <= 1:
+            reason = "pure"
+        elif max_nodes is not None and len(nodes) + 2 > max_nodes:
+            reason = "max_nodes"
+        best = None
+        if reason == "split":
+            for p in range(P):
+                if use_predictor is not None and not use_predictor[p]:
+                    continue
+                K = n_codes[p]
+                x = codes[p][r]
+                if cont:
+                    Wk = np.zeros(K); mk = np.zeros(K); M2k = np.zeros(K); Nk = np.zeros(K)
+                    for k in range(K):
+                        sel = x == k
+                        if not sel.any():
+                            continue
+                        wk = wf[sel]
+                        Wk[k] = wk.sum()
+                        Nk[k] = fr[sel].sum()
+                        mk[k] = (wk * yr[sel]).sum() / Wk[k]
+                        M2k[k] = (wk * (yr[sel] - mk[k]) ** 2).sum()
+                    if ((Wk > 0) & (Nk > 0)).sum() < 2:
+                        continue
+                    res = merge_predictor(W=Wk, mean=mk, M2=M2k, N=Nk, target="continuous",
+                                          predictor="ordinal" if kind[p] == 1 else "nominal",
+                                          missing_code=missing_code[p], method=method,
+                                          compat=compat, alpha_merge=alpha_merge,
+                                          resplit=resplit, alpha_split_merge=alpha_split_merge,
+                                          min_child=min_child, exact_split_limit=exact_split_limit)
+                else:
+                    nt = np.zeros((K, J))
+                    np.add.at(nt, (x, yr), fr)
+                    wt = None
+                    if cw is not None:
+                        wt = np.zeros((K, J))
+                        np.add.at(wt, (x, yr), fr * np.asarray(cw, float)[r])
+                    if (nt.sum(axis=1) > 0).sum() < 2:
+                        continue
+                    res = merge_predictor(n=nt, w=wt, target=target, chi2=chi2, scores=scores,
+                                          predictor="ordinal" if kind[p] == 1 else "nominal",
+                                          missing_code=missing_code[p], method=method,
+                                          compat=compat, alpha_merge=alpha_merge,
+                                          resplit=resplit, alpha_split_merge=alpha_split_merge,
+                                          min_child=min_child, df_cols=present,
+                                          exact_split_limit=exact_split_limit, eps=eps,
+                                          max_iter=max_iter)
+                if res["n_groups"] < 2:
+                    continue
+                if (best is None or res["adj_logp"] < best[1]["adj_logp"]
+                        or (res["adj_logp"] == best[1]["adj_logp"]
+                            and res["logp"] < best[1]["logp"])):
+                    best = (p, res)
+            if best is None:
+                reason = "no_predictor"
+            elif not best[1]["adj_logp"] <= log_alpha:
+                reason = "not_significant"
+            elif max_nodes is not None and len(nodes) + best[1]["n_groups"] > max_nodes:
+                reason = "max_nodes"
+        node["reason"] = reason
+        if reason == "split":
+            p, res = best
+            m = split_map(res["group_of"], kind[p], missing_code[p])
+            x = codes[p][r]
+            node.update(feature=p, map=m, split=res)
+            for g in range(res["n_groups"]):
+                child_rows = r[np.array([m[k] == g for k in x], dtype=bool)] if len(r) else r
+                node["children"].append(len(nodes))
+                nodes.append(dict(parent=i, depth=node["depth"] + 1, rows=child_rows))
+        i += 1
+    return nodes

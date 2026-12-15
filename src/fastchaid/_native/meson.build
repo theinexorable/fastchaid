@@ -7,7 +7,7 @@ py.install_sources(
 # _distributions.h and the .pxd files are found next to the .pyx files.
 native_inc = include_directories('.')
 
-foreach name : ['_entry', '_merge', '_random', '_stats', '_tables']
+foreach name : ['_entry', '_grow', '_merge', '_predict', '_random', '_stats', '_tables']
   py.extension_module(
     name,
     name + '.pyx',
