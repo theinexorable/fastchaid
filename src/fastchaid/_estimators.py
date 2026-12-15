@@ -375,7 +375,20 @@ class _RegressorMixin:
         return float(1 - ss_res / ss_tot)
 
 
-_COMMON_DOC = """
+class CHAIDClassifier(_ClassifierMixin, _SingleTree):
+    """CHAID decision tree classifier (nominal or ordinal target).
+
+    Parameters
+    ----------
+    target : {"nominal", "ordinal"}, default="nominal"
+        Measurement level of the target. An ordinal target is tested with
+        Goodman's row-effects model; its class order is the sorted order of
+        the labels, or the category order of an ordered pandas Categorical.
+    chi2 : {"pearson", "likelihood"}, default="pearson"
+        Statistic of a nominal target: Pearson X^2 or likelihood-ratio G^2.
+    scores : array-like or None, default=None
+        Scores of the classes of an ordinal target (default 1, 2, ...).
+
     method : {"chaid", "exhaustive"}, default="chaid"
         CHAID (Kass 1980) or Exhaustive CHAID (Biggs, de Ville & Suen 1991).
     compat : {"kass", "spss"}, default="kass"
@@ -416,23 +429,7 @@ _COMMON_DOC = """
     n_jobs : int or None, default=-1
         Threads: -1 for all cores, None or 1 for none; small fits never start
         threads, and the tree is the same for every value.
-"""
 
-
-class CHAIDClassifier(_ClassifierMixin, _SingleTree):
-    __doc__ = """CHAID decision tree classifier (nominal or ordinal target).
-
-    Parameters
-    ----------
-    target : {"nominal", "ordinal"}, default="nominal"
-        Measurement level of the target. An ordinal target is tested with
-        Goodman's row-effects model; its class order is the sorted order of
-        the labels, or the category order of an ordered pandas Categorical.
-    chi2 : {"pearson", "likelihood"}, default="pearson"
-        Statistic of a nominal target: Pearson X^2 or likelihood-ratio G^2.
-    scores : array-like or None, default=None
-        Scores of the classes of an ordinal target (default 1, 2, ...).
-""" + _COMMON_DOC + """
     Attributes
     ----------
     classes_ : ndarray
@@ -450,6 +447,19 @@ class CHAIDClassifier(_ClassifierMixin, _SingleTree):
     iterative expected frequencies). Rows without a target value, without any
     predictor value, or without a positive weight are not used (SPSS "blank
     handling").
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from fastchaid import CHAIDClassifier
+    >>> rng = np.random.default_rng(0)
+    >>> X = rng.integers(0, 4, size=(1000, 2))
+    >>> y = np.where(X[:, 0] >= 2, "high", "low")
+    >>> clf = CHAIDClassifier().fit(X, y)
+    >>> clf.predict([[3, 0], [0, 1]])
+    array(['high', 'low'], dtype='<U4')
+    >>> clf.feature_importances_.round(2)
+    array([1., 0.])
     """
     def __init__(self, target="nominal", *, method="chaid", compat="kass", alpha_merge=0.05,
                  alpha_split=0.05, resplit=False, alpha_split_merge=0.049, min_parent=100,
@@ -508,11 +518,51 @@ class CHAIDClassifier(_ClassifierMixin, _SingleTree):
 
 
 class CHAIDRegressor(_RegressorMixin, _SingleTree):
-    __doc__ = """CHAID decision tree regressor (continuous target, ANOVA F tests).
+    """CHAID decision tree regressor (continuous target, ANOVA F tests).
 
     Parameters
     ----------
-""" + _COMMON_DOC.lstrip("\n") + """
+    method : {"chaid", "exhaustive"}, default="chaid"
+        CHAID (Kass 1980) or Exhaustive CHAID (Biggs, de Ville & Suen 1991).
+    compat : {"kass", "spss"}, default="kass"
+        How the two algorithm differences between Kass's paper and IBM SPSS
+        Modeler are handled: the missing category of ordinal predictors, and
+        the degrees of freedom of the pairwise merge tests.
+    alpha_merge : float, default=0.05
+        Kass step 2: two categories are merged while their pairwise test has
+        a p-value above this.
+    alpha_split : float, default=0.05
+        Kass step 4: a node is split when the best predictor's
+        Bonferroni-adjusted p-value is at most this.
+    resplit : bool, default=False
+        Kass step 3: re-split merged groups of three or more categories.
+    alpha_split_merge : float, default=0.049
+        Threshold of the re-splitting step; must be smaller than
+        ``alpha_merge``.
+    min_parent : float, default=100
+        Nodes with fewer rows (sum of ``sample_weight``) are not split.
+    min_child : float, default=50
+        Smallest allowed child node; smaller groups are merged.
+    max_depth : int or None, default=5
+        Maximum depth (the root has depth 0); None for no limit.
+    max_nodes : int or None, default=1000
+        Maximum number of nodes, grown breadth first; None for no limit.
+    epsilon : float, default=0.001
+        Convergence of the iterative expected frequencies (case weights,
+        ordinal target).
+    max_iterations : int, default=100
+        Iteration limit of the same.
+    max_bins : int, default=10
+        Bins of continuous predictors (SPSS binning rule).
+    predictor_types : list or dict, default=None
+        Measurement level of each predictor: "nominal", "ordinal" or
+        "continuous"; a list in column order, or a dict by column name.
+        Default: numeric columns continuous, ordered pandas categoricals
+        ordinal, everything else nominal.
+    n_jobs : int or None, default=-1
+        Threads: -1 for all cores, None or 1 for none; small fits never start
+        threads, and the tree is the same for every value.
+
     Attributes
     ----------
     tree_ : Tree
@@ -525,6 +575,17 @@ class CHAIDRegressor(_RegressorMixin, _SingleTree):
     -----
     ``fit`` takes ``sample_weight`` (frequency weights) and ``case_weight``
     (SPSS case weights: means and sums of squares are weighted by them).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from fastchaid import CHAIDRegressor
+    >>> rng = np.random.default_rng(0)
+    >>> X = rng.integers(0, 4, size=(1000, 2))
+    >>> y = 10.0 * (X[:, 0] >= 2) + rng.normal(0, 1, 1000)
+    >>> reg = CHAIDRegressor().fit(X, y)
+    >>> reg.predict([[3, 0], [0, 1]]).round()
+    array([10.,  0.])
     """
     def __init__(self, *, method="chaid", compat="kass", alpha_merge=0.05, alpha_split=0.05,
                  resplit=False, alpha_split_merge=0.049, min_parent=100, min_child=50,

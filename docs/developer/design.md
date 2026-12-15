@@ -408,6 +408,10 @@ docs/
 
 **This design record is split:** the user-facing parts (algorithms, the Kass / SPSS switch and defaults, ensembles, CSI and the variance-based importance) become `user_guide/` pages; the internal decisions (architecture, threading, file structure, rejected options) become `developer/design.md`. This project document remains the working record until then.
 
+**As built (build step 12, 15 Dec 2026):** Zensical 0.1.6 with mkdocstrings-python 2.0.11, pinned in the `docs` dependency group; `zensical build --strict` passes. Two details (Proposed):
+- The estimators' docstrings are written out in full in each class (the four classes repeat the common parameter text), because mkdocstrings reads the source statically and cannot follow docstrings assembled at import time. `tests/test_docs.py` checks that every parameter of every estimator is documented.
+- The examples in `docs/*.md` and in the docstrings run through `tests/test_docs.py` (the standard library's doctest), so a plain `pytest` runs them without a `--doctest-glob` setting.
+
 ### 9.6 Build system: Agreed (meson-python)
 **Build backend: meson-python**, the backend numpy, scipy and scikit-learn build with. Meson compiles the Cython modules; `pyproject.toml` names meson-python as the build backend.
 

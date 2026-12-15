@@ -9,7 +9,6 @@ import numpy as np
 
 from .. import _dispatch, _importance
 from .._estimators import (
-    _COMMON_DOC,
     _CHAIDBase,
     _ClassifierMixin,
     _RegressorMixin,
@@ -264,7 +263,62 @@ def _max_features(value, P):
                     f"got {value!r}")
 
 
-_ENSEMBLE_DOC = """
+class CHAIDClassifier(_ClassifierMixin, _EnsembleBase):
+    """Ensemble of CHAID classification trees (bagging or SAMME boosting).
+
+    Takes every parameter of :class:`fastchaid.CHAIDClassifier` plus the
+    ensemble options.
+
+    Parameters
+    ----------
+    target : {"nominal", "ordinal"}, default="nominal"
+        Measurement level of the target (see the single-tree classifier).
+    chi2 : {"pearson", "likelihood"}, default="pearson"
+        Statistic of a nominal target: Pearson X^2 or likelihood-ratio G^2.
+    scores : array-like or None, default=None
+        Scores of the classes of an ordinal target (default 1, 2, ...).
+
+    method : {"chaid", "exhaustive"}, default="chaid"
+        CHAID (Kass 1980) or Exhaustive CHAID (Biggs, de Ville & Suen 1991).
+    compat : {"kass", "spss"}, default="kass"
+        How the two algorithm differences between Kass's paper and IBM SPSS
+        Modeler are handled: the missing category of ordinal predictors, and
+        the degrees of freedom of the pairwise merge tests.
+    alpha_merge : float, default=0.05
+        Kass step 2: two categories are merged while their pairwise test has
+        a p-value above this.
+    alpha_split : float, default=0.05
+        Kass step 4: a node is split when the best predictor's
+        Bonferroni-adjusted p-value is at most this.
+    resplit : bool, default=False
+        Kass step 3: re-split merged groups of three or more categories.
+    alpha_split_merge : float, default=0.049
+        Threshold of the re-splitting step; must be smaller than
+        ``alpha_merge``.
+    min_parent : float, default=100
+        Nodes with fewer rows (sum of ``sample_weight``) are not split.
+    min_child : float, default=50
+        Smallest allowed child node; smaller groups are merged.
+    max_depth : int or None, default=5
+        Maximum depth (the root has depth 0); None for no limit.
+    max_nodes : int or None, default=1000
+        Maximum number of nodes, grown breadth first; None for no limit.
+    epsilon : float, default=0.001
+        Convergence of the iterative expected frequencies (case weights,
+        ordinal target).
+    max_iterations : int, default=100
+        Iteration limit of the same.
+    max_bins : int, default=10
+        Bins of continuous predictors (SPSS binning rule).
+    predictor_types : list or dict, default=None
+        Measurement level of each predictor: "nominal", "ordinal" or
+        "continuous"; a list in column order, or a dict by column name.
+        Default: numeric columns continuous, ordered pandas categoricals
+        ordinal, everything else nominal.
+    n_jobs : int or None, default=-1
+        Threads: -1 for all cores, None or 1 for none; small fits never start
+        threads, and the tree is the same for every value.
+
     ensemble : {"bagging", "boosting"} or None, default=None
         Ensemble type; None (with ``ensemble_method`` and ``goal`` also None)
         means bagging. Set at most one of ``ensemble``, ``ensemble_method``
@@ -293,9 +347,7 @@ _ENSEMBLE_DOC = """
         tie-breaking; the same seed gives the same ensemble for any n_jobs.
     seed : int or None, default=None
         Alias of ``random_state`` (leave ``random_state`` at its default).
-"""
 
-_ENSEMBLE_ATTRS = """
     Attributes
     ----------
     trees_ : list of Tree
@@ -315,21 +367,22 @@ _ENSEMBLE_ATTRS = """
         With ``out_of_bag``: the out-of-bag score, and the out-of-bag class
         probabilities (classifier) or predictions (regressor) per row (NaN
         where no tree left the row out).
-"""
 
-
-class CHAIDClassifier(_ClassifierMixin, _EnsembleBase):
-    __doc__ = """Ensemble of CHAID classification trees (bagging or SAMME boosting).
-
-    Takes every parameter of :class:`fastchaid.CHAIDClassifier` plus the
-    ensemble options.
-
-    Parameters
-    ----------
-    target : {"nominal", "ordinal"}, default="nominal"
-    chi2 : {"pearson", "likelihood"}, default="pearson"
-    scores : array-like or None, default=None
-""" + _COMMON_DOC + _ENSEMBLE_DOC + _ENSEMBLE_ATTRS
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import fastchaid.ensemble as fce
+    >>> rng = np.random.default_rng(0)
+    >>> X = rng.normal(size=(1000, 4))
+    >>> y = (X[:, 0] + rng.normal(0, 0.5, 1000) > 0).astype(int)
+    >>> model = fce.CHAIDClassifier(n_estimators=20, max_features=2,
+    ...                             combining_rule="highest_mean_probability")
+    >>> model = model.fit(X, y)
+    >>> len(model.trees_), model.ensemble_
+    (20, 'bagging')
+    >>> int(np.argmax(model.feature_importances_))
+    0
+    """
     _rules = ("voting", "highest_probability", "highest_mean_probability")
     _default_rule = "voting"
     _boosting_rule = "samme"
@@ -394,14 +447,114 @@ class CHAIDClassifier(_ClassifierMixin, _EnsembleBase):
 
 
 class CHAIDRegressor(_RegressorMixin, _EnsembleBase):
-    __doc__ = """Ensemble of CHAID regression trees (bagging or AdaBoost).
+    """Ensemble of CHAID regression trees (bagging or AdaBoost).
 
     Takes every parameter of :class:`fastchaid.CHAIDRegressor` plus the
     ensemble options.
 
     Parameters
     ----------
-""" + _COMMON_DOC.lstrip("\n") + _ENSEMBLE_DOC + _ENSEMBLE_ATTRS
+    method : {"chaid", "exhaustive"}, default="chaid"
+        CHAID (Kass 1980) or Exhaustive CHAID (Biggs, de Ville & Suen 1991).
+    compat : {"kass", "spss"}, default="kass"
+        How the two algorithm differences between Kass's paper and IBM SPSS
+        Modeler are handled: the missing category of ordinal predictors, and
+        the degrees of freedom of the pairwise merge tests.
+    alpha_merge : float, default=0.05
+        Kass step 2: two categories are merged while their pairwise test has
+        a p-value above this.
+    alpha_split : float, default=0.05
+        Kass step 4: a node is split when the best predictor's
+        Bonferroni-adjusted p-value is at most this.
+    resplit : bool, default=False
+        Kass step 3: re-split merged groups of three or more categories.
+    alpha_split_merge : float, default=0.049
+        Threshold of the re-splitting step; must be smaller than
+        ``alpha_merge``.
+    min_parent : float, default=100
+        Nodes with fewer rows (sum of ``sample_weight``) are not split.
+    min_child : float, default=50
+        Smallest allowed child node; smaller groups are merged.
+    max_depth : int or None, default=5
+        Maximum depth (the root has depth 0); None for no limit.
+    max_nodes : int or None, default=1000
+        Maximum number of nodes, grown breadth first; None for no limit.
+    epsilon : float, default=0.001
+        Convergence of the iterative expected frequencies (case weights,
+        ordinal target).
+    max_iterations : int, default=100
+        Iteration limit of the same.
+    max_bins : int, default=10
+        Bins of continuous predictors (SPSS binning rule).
+    predictor_types : list or dict, default=None
+        Measurement level of each predictor: "nominal", "ordinal" or
+        "continuous"; a list in column order, or a dict by column name.
+        Default: numeric columns continuous, ordered pandas categoricals
+        ordinal, everything else nominal.
+    n_jobs : int or None, default=-1
+        Threads: -1 for all cores, None or 1 for none; small fits never start
+        threads, and the tree is the same for every value.
+
+    ensemble : {"bagging", "boosting"} or None, default=None
+        Ensemble type; None (with ``ensemble_method`` and ``goal`` also None)
+        means bagging. Set at most one of ``ensemble``, ``ensemble_method``
+        and ``goal``.
+    ensemble_method : {"bagging", "boosting"} or None, default=None
+        Alias of ``ensemble``.
+    goal : {"stability", "accuracy"} or None, default=None
+        SPSS's wording: stability = bagging, accuracy = boosting.
+    n_estimators : int or None, default=None
+        Number of trees (bagging) or boosting rounds; None: 10, or 100 with
+        random predictor subsets.
+    max_features : int, float, "sqrt", "log2" or None, default=None
+        Bagging only: random predictor subsets of this size (None: all
+        predictors, i.e. SPSS bagging).
+    feature_scope : {"tree", "node"}, default="tree"
+        Bagging with ``max_features``: one subset per tree (random subspace)
+        or a new subset at every node (random forest).
+    combining_rule : str or None, default=None
+        Bagging only. Classifier: "voting" (default), "highest_probability",
+        "highest_mean_probability"; regressor: "mean" (default), "median".
+    out_of_bag : bool or callable, default=False
+        Bagging only: score each row with the trees that did not see it;
+        a callable is used as ``score(y_true, y_pred)``.
+    random_state : int, None or numpy Generator, default=666
+        Seed of the bootstrap samples, predictor subsets and SAMME's
+        tie-breaking; the same seed gives the same ensemble for any n_jobs.
+    seed : int or None, default=None
+        Alias of ``random_state`` (leave ``random_state`` at its default).
+
+    Attributes
+    ----------
+    trees_ : list of Tree
+        The fitted trees (for boosting, only those kept in the ensemble).
+    estimator_weights_ : ndarray
+        Model weight of each tree (1 for bagging).
+    estimator_errors_ : ndarray
+        Boosting: the weighted error of every round, kept or not.
+    ensemble_, n_estimators_, max_features_, combining_rule_, random_state_
+        The resolved options.
+    measures_ : dict
+        SPSS model measures on the training data: accuracy (classifier) or
+        R^2 (regressor) of the naive model, the reference model (one tree on
+        the original data), the ensemble, each base model ("base"), and for
+        bagging the diversity of the base models (0-1).
+    oob_score_, oob_decision_function_ / oob_prediction_
+        With ``out_of_bag``: the out-of-bag score, and the out-of-bag class
+        probabilities (classifier) or predictions (regressor) per row (NaN
+        where no tree left the row out).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import fastchaid.ensemble as fce
+    >>> rng = np.random.default_rng(0)
+    >>> X = rng.normal(size=(1000, 3))
+    >>> y = 3 * X[:, 0] + rng.normal(0, 1, 1000)
+    >>> model = fce.CHAIDRegressor(ensemble="boosting", n_estimators=5).fit(X, y)
+    >>> model.combining_rule_
+    'weighted_median'
+    """
     _rules = ("mean", "median")
     _default_rule = "mean"
     _boosting_rule = "weighted_median"
