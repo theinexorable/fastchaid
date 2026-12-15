@@ -128,7 +128,12 @@ def long_fit_args(target="nominal"):
 
 
 @pytest.mark.parametrize("n_jobs", [1, 4])
-def test_ctrl_c_stops_a_long_fit(n_jobs):
+@pytest.mark.parametrize("fit_threshold", [None, 10**12])
+def test_ctrl_c_stops_a_long_fit(n_jobs, fit_threshold, monkeypatch):
+    # fit_threshold=10**12: the long fit counts as "small" for the dispatch
+    # (as with Windows' higher threshold) and must still stop on Ctrl+C
+    if fit_threshold is not None:
+        monkeypatch.setattr(D, "DEFAULT_THRESHOLDS", D.Thresholds(fit=fit_threshold))
     args = long_fit_args()
     timer = threading.Timer(0.5, _thread.interrupt_main)
     t0 = time.perf_counter()

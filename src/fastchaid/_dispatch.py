@@ -54,6 +54,9 @@ class Thresholds:
 # Measured by tests/test_bench_dispatch.py, 15 Dec 2026. Windows starts a
 # thread pool more slowly (1.0 ms with 16 threads, against 0.3 ms on Linux
 # with 2), so a fit needs more work there before threads pay off.
+#: below this much work a fit runs in the calling thread (well under 1 ms)
+INTERRUPTIBLE_WORK = 200_000
+
 DEFAULT_THRESHOLDS = (Thresholds(fit=20_000_000, big_node=2_000_000, batch=200_000)
                       if sys.platform == "win32" else Thresholds())
 
@@ -161,7 +164,10 @@ def grow_tree(codes, n_codes, kind, missing_code, y, f, cw, rows, settings,
     n_pred = max(1, g.n_used_predictors)
     total = len(g.rows_array) * n_pred
     if workers == 1 or total < th.fit:
-        if total < th.fit:
+        # a fit that is small by this estimate can still run for minutes
+        # (exhaustive merging, no size limits), so only tiny ones run in the
+        # calling thread, where Ctrl+C cannot reach compiled code
+        if total < INTERRUPTIBLE_WORK:
             g.grow_rest()
         else:
             _run_interruptibly(g.grow_rest, cancel)
@@ -179,7 +185,7 @@ def _grow_levels(g, pool, th, n_pred):
         a, b = g.level
         sizes = g.node_sizes(a, b)
         if int(sizes.sum()) * n_pred < th.fit:
-            pool.run([(g.grow_rest,)])
+            _run_interruptibly(g.grow_rest, pool.cancel)
             return
         g.begin_level()
         work = sizes * n_pred
