@@ -21,7 +21,14 @@ from libc.string cimport memcpy, memset
 
 from ._distributions cimport FC_ORDINAL
 from ._merge cimport FC_T_CONTINUOUS, fc_merge_predictor
-from ._tables cimport fc_count_table, fc_moment_table, fc_partition
+from ._stats cimport fc_moments_combine
+from ._tables cimport (
+    fc_count_chunk,
+    fc_count_table,
+    fc_moment_chunk,
+    fc_moment_table,
+    fc_partition,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -165,12 +172,11 @@ cdef void fc_node_summary(const fc_data *d, const fc_grow_settings *gs, fc_scrat
                 value[J + j] = value[j]
 
 
-cdef int fc_eval_predictor(const fc_data *d, const fc_grow_settings *gs, fc_scratch *s,
-                           Py_ssize_t p, const Py_ssize_t *rows, Py_ssize_t start,
-                           Py_ssize_t end, int df_cols, int *group_of,
-                           fc_merge_result *res) noexcept nogil:
+cdef int _merge_tables(const fc_data *d, const fc_grow_settings *gs, fc_scratch *s,
+                       Py_ssize_t p, int df_cols, int *group_of,
+                       fc_merge_result *res) noexcept nogil:
+    # merging of predictor p from the tables in s (n / w, or W / mean / M2 / N)
     cdef Py_ssize_t K = d.n_codes[p], J = gs.ti.J, k, j
-    cdef const code_t *xcol = d.x + p * d.n_rows
     cdef fc_category_data cd
     cdef int with_data = 0
     cdef double tot
@@ -179,8 +185,6 @@ cdef int fc_eval_predictor(const fc_data *d, const fc_grow_settings *gs, fc_scra
     for k in range(K):
         group_of[k] = -1
     if gs.ti.target_type == FC_T_CONTINUOUS:
-        fc_moment_table(xcol, d.yv, d.f, d.cw, rows, start, end, gs.chunk_size, K,
-                        s.W, s.mean, s.M2, s.N, s.tmp)
         for k in range(K):
             if s.W[k] > 0 and s.N[k] > 0:
                 with_data += 1
@@ -189,8 +193,6 @@ cdef int fc_eval_predictor(const fc_data *d, const fc_grow_settings *gs, fc_scra
         cd.M2 = s.M2
         cd.N = s.N
     else:
-        fc_count_table(xcol, d.yc, d.f, d.cw, rows, start, end, gs.chunk_size, K, J,
-                       s.n, s.w if d.cw != NULL else NULL, s.tmp)
         for k in range(K):
             tot = 0.0
             for j in range(J):
@@ -209,6 +211,76 @@ cdef int fc_eval_predictor(const fc_data *d, const fc_grow_settings *gs, fc_scra
     if res.ok < 0:
         return FC_NO_MEMORY
     return res.n_groups
+
+
+cdef int fc_eval_predictor(const fc_data *d, const fc_grow_settings *gs, fc_scratch *s,
+                           Py_ssize_t p, const Py_ssize_t *rows, Py_ssize_t start,
+                           Py_ssize_t end, int df_cols, int *group_of,
+                           fc_merge_result *res) noexcept nogil:
+    cdef Py_ssize_t K = d.n_codes[p]
+    cdef const code_t *xcol = d.x + p * d.n_rows
+    if gs.ti.target_type == FC_T_CONTINUOUS:
+        fc_moment_table(xcol, d.yv, d.f, d.cw, rows, start, end, gs.chunk_size, K,
+                        s.W, s.mean, s.M2, s.N, s.tmp)
+    else:
+        fc_count_table(xcol, d.yc, d.f, d.cw, rows, start, end, gs.chunk_size, K,
+                       gs.ti.J, s.n, s.w if d.cw != NULL else NULL, s.tmp)
+    return _merge_tables(d, gs, s, p, df_cols, group_of, res)
+
+
+cdef Py_ssize_t fc_chunk_table_size(const fc_grow_settings *gs, Py_ssize_t K) noexcept nogil:
+    if gs.ti.target_type == FC_T_CONTINUOUS:
+        return 4 * K
+    return 2 * K * gs.ti.J
+
+
+cdef void fc_chunk_tables(const fc_data *d, const fc_grow_settings *gs, Py_ssize_t p,
+                          const Py_ssize_t *rows, Py_ssize_t start, Py_ssize_t end,
+                          Py_ssize_t c0, Py_ssize_t c1, double *buf) noexcept nogil:
+    cdef Py_ssize_t K = d.n_codes[p], J = gs.ti.J, c
+    cdef Py_ssize_t size = fc_chunk_table_size(gs, K)
+    cdef const code_t *xcol = d.x + p * d.n_rows
+    cdef double *b
+    for c in range(c0, c1):
+        b = buf + (c - c0) * size
+        if gs.ti.target_type == FC_T_CONTINUOUS:
+            fc_moment_chunk(xcol, d.yv, d.f, d.cw, rows, start, end, c, gs.chunk_size, K,
+                            b, b + K, b + 2 * K, b + 3 * K)
+        else:
+            fc_count_chunk(xcol, d.yc, d.f, d.cw, rows, start, end, c, gs.chunk_size, K, J,
+                           b, b + K * J if d.cw != NULL else NULL)
+
+
+cdef int fc_eval_from_chunks(const fc_data *d, const fc_grow_settings *gs, fc_scratch *s,
+                             Py_ssize_t p, const double *buf, Py_ssize_t nc, int df_cols,
+                             int *group_of, fc_merge_result *res) noexcept nogil:
+    # the same additions, in the same order, as fc_count_table / fc_moment_table
+    cdef Py_ssize_t K = d.n_codes[p], J = gs.ti.J, c, k
+    cdef Py_ssize_t size = fc_chunk_table_size(gs, K), KJ = K * J
+    cdef const double *b
+    if gs.ti.target_type == FC_T_CONTINUOUS:
+        for k in range(K):
+            s.W[k] = 0.0
+            s.mean[k] = 0.0
+            s.M2[k] = 0.0
+            s.N[k] = 0.0
+        for c in range(nc):
+            b = buf + c * size
+            for k in range(K):
+                fc_moments_combine(&s.W[k], &s.mean[k], &s.M2[k], &s.N[k],
+                                   b[k], b[K + k], b[2 * K + k], b[3 * K + k])
+    else:
+        memset(s.n, 0, KJ * sizeof(double))
+        if d.cw != NULL:
+            memset(s.w, 0, KJ * sizeof(double))
+        for c in range(nc):
+            b = buf + c * size
+            for k in range(KJ):
+                s.n[k] += b[k]
+            if d.cw != NULL:
+                for k in range(KJ):
+                    s.w[k] += b[KJ + k]
+    return _merge_tables(d, gs, s, p, df_cols, group_of, res)
 
 
 cdef void fc_split_map(const fc_data *d, Py_ssize_t p, const int *group_of,
@@ -235,13 +307,144 @@ cdef void fc_split_map(const fc_data *d, Py_ssize_t p, const int *group_of,
 
 
 # ---------------------------------------------------------------------------
-# The tree
+# The steps of one node
+
+
+cdef int fc_node_prepare(const fc_data *d, const fc_grow_settings *gs, fc_scratch *s,
+                         const code_t *zeros, const Py_ssize_t *rows, fc_tree *t,
+                         Py_ssize_t node, int *present) noexcept nogil:
+    cdef Py_ssize_t J = gs.ti.J, k
+    cdef double *value = t.value + node * t.vdim
+    cdef double size
+    cdef int npresent = 0
+    fc_node_summary(d, gs, s, zeros, rows, t.row_start[node], t.row_end[node], value)
+    if gs.ti.target_type == FC_T_CONTINUOUS:
+        size = value[3]
+        npresent = 2 if value[2] > 0 else 1
+    else:
+        size = 0.0
+        for k in range(J):
+            size += value[k]
+            if value[k] > 0:
+                npresent += 1
+    present[0] = npresent
+    if gs.max_depth >= 0 and t.depth[node] >= gs.max_depth:
+        return FC_R_DEPTH
+    if size < gs.min_parent:
+        return FC_R_MIN_PARENT
+    if npresent <= 1:
+        return FC_R_PURE
+    return FC_R_SPLIT
+
+
+cdef bint fc_better(const fc_merge_result *a, Py_ssize_t pa, const fc_merge_result *b,
+                    Py_ssize_t pb) noexcept nogil:
+    if pb < 0:
+        return True
+    if a.adj_logp != b.adj_logp:
+        return a.adj_logp < b.adj_logp
+    if a.test.logp != b.test.logp:
+        return a.test.logp < b.test.logp
+    return pa < pb
+
+
+cdef int fc_node_best(const fc_data *d, const fc_grow_settings *gs, fc_scratch *s,
+                      const Py_ssize_t *rows, const fc_tree *t, Py_ssize_t node, int present,
+                      Py_ssize_t *best_p, fc_merge_result *best, int *best_group,
+                      int *group_tmp, const int *cancel) noexcept nogil:
+    cdef Py_ssize_t p
+    cdef int g
+    cdef fc_merge_result res
+    cdef bint cont = gs.ti.target_type == FC_T_CONTINUOUS
+    best_p[0] = -1
+    for p in range(d.P):
+        if gs.use_predictor != NULL and gs.use_predictor[p] == 0:
+            continue
+        if cancel != NULL and cancel[0] != 0:
+            return FC_CANCELLED
+        g = fc_eval_predictor(d, gs, s, p, rows, t.row_start[node], t.row_end[node],
+                              0 if cont else present, group_tmp, &res)
+        if g < 0:
+            return g
+        if g < 2:
+            continue
+        if fc_better(&res, p, best, best_p[0]):
+            best_p[0] = p
+            best[0] = res
+            memcpy(best_group, group_tmp, d.n_codes[p] * sizeof(int))
+    return FC_OK
+
+
+cdef int fc_node_decide(const fc_grow_settings *gs, fc_tree *t, Py_ssize_t node,
+                        int reason, Py_ssize_t best_p,
+                        const fc_merge_result *best) noexcept nogil:
+    cdef double log_alpha = log(gs.alpha_split) if gs.alpha_split > 0 else -INFINITY
+    if reason == FC_R_SPLIT:
+        if gs.max_nodes > 0 and t.n_nodes + 2 > gs.max_nodes:
+            reason = FC_R_MAX_NODES
+        elif best_p < 0:
+            reason = FC_R_NO_PREDICTOR
+        elif not (best.adj_logp <= log_alpha):
+            reason = FC_R_NOT_SIGNIFICANT
+        elif gs.max_nodes > 0 and t.n_nodes + best.n_groups > gs.max_nodes:
+            reason = FC_R_MAX_NODES
+    t.reason[node] = reason
+    return reason
+
+
+cdef int fc_node_split(const fc_data *d, fc_tree *t, Py_ssize_t node, Py_ssize_t best_p,
+                       const int *best_group, const fc_merge_result *best,
+                       int *mapbuf) noexcept nogil:
+    cdef Py_ssize_t off, child, c
+    cdef int r = best.n_groups
+    cdef double *sp
+    fc_split_map(d, best_p, best_group, mapbuf)
+    off = _map_append(t, mapbuf, d.n_codes[best_p])
+    if off < 0:
+        return FC_NO_MEMORY
+    child = t.n_nodes
+    for c in range(r):
+        if fc_tree_add_node(t, <int>node, t.depth[node] + 1, -1, -1) < 0:
+            return FC_NO_MEMORY
+    t.feature[node] = <int>best_p
+    t.n_children[node] = r
+    t.first_child[node] = child
+    t.map_offset[node] = off
+    sp = t.split + node * FC_NSPLIT
+    sp[FC_S_STAT] = best.test.stat
+    sp[FC_S_DF] = best.test.df
+    sp[FC_S_DF2] = best.test.df2
+    sp[FC_S_LOGP] = best.test.logp
+    sp[FC_S_ADJ_LOGP] = best.adj_logp
+    sp[FC_S_LOG_BONF] = best.log_bonferroni
+    sp[FC_S_SSB] = best.ss_between
+    sp[FC_S_SSW] = best.ss_within
+    sp[FC_S_NCAT] = best.n_categories
+    return FC_OK
+
+
+cdef int fc_node_partition(const fc_data *d, Py_ssize_t *rows, fc_tree *t,
+                           Py_ssize_t node, Py_ssize_t *offsets,
+                           Py_ssize_t *tmp) noexcept nogil:
+    cdef Py_ssize_t p = t.feature[node], c, child = t.first_child[node]
+    cdef int r = t.n_children[node]
+    if fc_partition(rows, t.row_start[node], t.row_end[node], d.x + p * d.n_rows,
+                    t.map + t.map_offset[node], r, offsets, tmp) != 0:
+        return FC_INTERNAL
+    for c in range(r):
+        t.row_start[child + c] = offsets[c]
+        t.row_end[child + c] = offsets[c + 1]
+    return FC_OK
+
+
+# ---------------------------------------------------------------------------
+# The tree (sequential path)
 
 
 cdef int fc_grow(const fc_data *d, const fc_grow_settings *gs, Py_ssize_t *rows,
                  fc_tree *t, Py_ssize_t first_node, const int *cancel) noexcept nogil:
-    cdef Py_ssize_t P = d.P, J = gs.ti.J, vdim = t.vdim
-    cdef Py_ssize_t Kmax = 2, node, p, k, start, end, off, c, child, i
+    cdef Py_ssize_t P = d.P, J = gs.ti.J
+    cdef Py_ssize_t Kmax = 2, node, p, best_p
     cdef bint cont = gs.ti.target_type == FC_T_CONTINUOUS
     cdef fc_scratch s
     cdef code_t *zeros = NULL
@@ -249,11 +452,8 @@ cdef int fc_grow(const fc_data *d, const fc_grow_settings *gs, Py_ssize_t *rows,
     cdef Py_ssize_t *offsets = NULL
     cdef int *best_group = NULL
     cdef int *mapbuf = NULL
-    cdef int status = FC_OK, g, present, best_p, r, reason
-    cdef double size, log_alpha
-    cdef double *value
-    cdef double *sp
-    cdef fc_merge_result res, best
+    cdef int status = FC_OK, reason, present
+    cdef fc_merge_result best
 
     for p in range(P):
         if d.n_codes[p] > Kmax:
@@ -267,103 +467,24 @@ cdef int fc_grow(const fc_data *d, const fc_grow_settings *gs, Py_ssize_t *rows,
     mapbuf = <int *>malloc(Kmax * sizeof(int))
     if zeros == NULL or tmp_rows == NULL or offsets == NULL or best_group == NULL or mapbuf == NULL:
         status = FC_NO_MEMORY
-    log_alpha = log(gs.alpha_split) if gs.alpha_split > 0 else -INFINITY
 
     node = first_node
     while status == FC_OK and node < t.n_nodes:
         if cancel != NULL and cancel[0] != 0:
             status = FC_CANCELLED
             break
-        start = t.row_start[node]
-        end = t.row_end[node]
-        value = t.value + node * vdim
-        fc_node_summary(d, gs, &s, zeros, rows, start, end, value)
-
-        # stopping rules that need no tests
-        present = 0
-        if cont:
-            size = value[3]
-            present = 2 if value[2] > 0 else 1
-        else:
-            size = 0.0
-            for k in range(J):
-                size += value[k]
-                if value[k] > 0:
-                    present += 1
-        reason = FC_R_SPLIT
-        if gs.max_depth >= 0 and t.depth[node] >= gs.max_depth:
-            reason = FC_R_DEPTH
-        elif size < gs.min_parent:
-            reason = FC_R_MIN_PARENT
-        elif present <= 1:
-            reason = FC_R_PURE
-        elif gs.max_nodes > 0 and t.n_nodes + 2 > gs.max_nodes:
-            reason = FC_R_MAX_NODES
-
-        # Kass step 4: the predictor with the smallest adjusted p-value
+        reason = fc_node_prepare(d, gs, &s, zeros, rows, t, node, &present)
         best_p = -1
-        if reason == FC_R_SPLIT:
-            for p in range(P):
-                if gs.use_predictor != NULL and gs.use_predictor[p] == 0:
-                    continue
-                g = fc_eval_predictor(d, gs, &s, p, rows, start, end,
-                                      0 if cont else present, s.group_of, &res)
-                if g < 0:
-                    status = g
-                    break
-                if g < 2:
-                    continue
-                if (best_p < 0 or res.adj_logp < best.adj_logp
-                        or (res.adj_logp == best.adj_logp and res.test.logp < best.test.logp)):
-                    best_p = p
-                    best = res
-                    memcpy(best_group, s.group_of, d.n_codes[p] * sizeof(int))
+        memset(&best, 0, sizeof(best))
+        if reason == FC_R_SPLIT and not (gs.max_nodes > 0 and t.n_nodes + 2 > gs.max_nodes):
+            status = fc_node_best(d, gs, &s, rows, t, node, present, &best_p, &best,
+                                  best_group, s.group_of, cancel)
             if status != FC_OK:
                 break
-            if best_p < 0:
-                reason = FC_R_NO_PREDICTOR
-            elif not (best.adj_logp <= log_alpha):
-                reason = FC_R_NOT_SIGNIFICANT
-            elif gs.max_nodes > 0 and t.n_nodes + best.n_groups > gs.max_nodes:
-                reason = FC_R_MAX_NODES
-        t.reason[node] = reason
-        if reason != FC_R_SPLIT:
-            node += 1
-            continue
-
-        # split: map codes to children, regroup the rows, add the children
-        r = best.n_groups
-        fc_split_map(d, best_p, best_group, mapbuf)
-        if fc_partition(rows, start, end, d.x + best_p * d.n_rows, mapbuf, r,
-                        offsets, tmp_rows) != 0:
-            status = FC_INTERNAL
-            break
-        off = _map_append(t, mapbuf, d.n_codes[best_p])
-        if off < 0:
-            status = FC_NO_MEMORY
-            break
-        child = t.n_nodes
-        for c in range(r):
-            if fc_tree_add_node(t, <int>node, t.depth[node] + 1, offsets[c],
-                                offsets[c + 1]) < 0:
-                status = FC_NO_MEMORY
-                break
-        if status != FC_OK:
-            break
-        t.feature[node] = <int>best_p
-        t.n_children[node] = r
-        t.first_child[node] = child
-        t.map_offset[node] = off
-        sp = t.split + node * FC_NSPLIT
-        sp[FC_S_STAT] = best.test.stat
-        sp[FC_S_DF] = best.test.df
-        sp[FC_S_DF2] = best.test.df2
-        sp[FC_S_LOGP] = best.test.logp
-        sp[FC_S_ADJ_LOGP] = best.adj_logp
-        sp[FC_S_LOG_BONF] = best.log_bonferroni
-        sp[FC_S_SSB] = best.ss_between
-        sp[FC_S_SSW] = best.ss_within
-        sp[FC_S_NCAT] = best.n_categories
+        if fc_node_decide(gs, t, node, reason, best_p, &best) == FC_R_SPLIT:
+            status = fc_node_split(d, t, node, best_p, best_group, &best, mapbuf)
+            if status == FC_OK:
+                status = fc_node_partition(d, rows, t, node, offsets, tmp_rows)
         node += 1
 
     fc_scratch_free(&s)

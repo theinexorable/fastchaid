@@ -185,6 +185,14 @@ A **per-branch switch** chooses between the thread pool and in-thread execution.
 - `n_jobs=1` always takes the sequential path.
 - **Thresholds:** measured by benchmark (section 9.4) on Windows and Linux and built in; macOS uses the Linux values until it can be measured; an advanced parameter overrides them.
 
+**As built (build step 7, 15 Dec 2026): Proposed change to the per-branch switch above.** Growing a separate branch as a whole subtree on its own thread cannot respect `max_nodes` (default 1000) in breadth-first order, because whether a node may still split depends on the nodes made in *other* branches before it. So the parallel path works **level by level** instead (implemented in `_dispatch.py` with the stepwise `_entry.Grower`):
+- the nodes of one level are evaluated in parallel: small nodes batched into tasks of about `batch` work, big nodes (at least `big_node` work) with one task per predictor, and also split into row chunks when there are fewer predictors than threads (section 7, limit 1; the chunk tables are added in chunk order, so the sums equal the sequential ones exactly);
+- the level's splits are then decided in node order (so `max_nodes` gives exactly the breadth-first tree), and the rows of the split nodes are regrouped in parallel;
+- once the rest of the tree is below the `fit` threshold, it is finished sequentially in one compiled call, as is a whole fit that starts below it.
+- Every path runs the same compiled steps with the same order of additions; the tests force every path for `n_jobs` 1, 2, 3 and 8 and compare all arrays bit for bit.
+- Ctrl+C: compiled loops check a cancel flag per node and per predictor; a long sequential fit runs in a helper thread so the main thread can set the flag. Measured: a fit that would run for minutes stops within a second.
+- Measured on 2 cores, 1,000,000 rows x 20 predictors: nominal target 0.43 s with 1 thread, 0.25 s with 2; continuous target 2.7 s and 1.5 s. The thresholds are provisional until step 11 measures them.
+
 ## 9. File structure: in progress (decided with the project owner, question by question)
 
 ### 9.1 Repository layout: Agreed ("src" layout)
