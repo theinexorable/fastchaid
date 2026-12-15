@@ -153,8 +153,12 @@ def test_f_logsf_against_scipy():
     for d1 in [1, 3, 10]:
         for d2 in [5, 100, 1e5]:
             for f in [0.5, 1.0, 2.0, 5.0]:
-                ref = stats.f.logsf(f, d1, d2)
-                assert close(s._test_f_logsf(f, d1, d2), ref, 1e-12), (f, d1, d2)
+                ours, ref = s._test_f_logsf(f, d1, d2), stats.f.logsf(f, d1, d2)
+                if not close(ours, ref, 1e-12):
+                    # older scipy (e.g. 1.13) is off by ~1e-10 for very large d2;
+                    # then the 50-digit reference decides
+                    assert close(ours, ref, 1e-9) and close(ours, ref_f_logsf(f, d1, d2)), \
+                        (f, d1, d2)
 
 
 def test_f_far_tail():

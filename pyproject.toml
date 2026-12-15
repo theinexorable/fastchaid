@@ -37,7 +37,10 @@ pandas = ["pandas>=2.2"]
 sklearn = ["scikit-learn>=1.6"]
 
 [project.urls]
-Repository = "https://github.com/theinexorable/fastchaid"
+Homepage = "https://github.com/theinexorable/fastchaid"
+Source = "https://github.com/theinexorable/fastchaid"
+Issues = "https://github.com/theinexorable/fastchaid/issues"
+Changelog = "https://github.com/theinexorable/fastchaid/blob/main/docs/changelog.md"
 
 [dependency-groups]
 # Tools to build the compiled part; editable installs need them in the
