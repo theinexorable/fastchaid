@@ -27,6 +27,9 @@ import numpy as np
 
 from ._native import _entry
 
+#: packed grow settings (the estimators reach compiled code only through here)
+GrowSettings = _entry.GrowSettings
+
 
 @dataclass(frozen=True)
 class Thresholds:

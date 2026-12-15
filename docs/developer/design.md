@@ -110,6 +110,23 @@ A parameter selects how the two algorithm differences between the sources are ha
 - Purpose: results can be checked against SPSS Modeler when required.
 - Cost: small extra code in the merge kernel. The test suite checks both settings, including Kass's worked example (Table 2) for `"kass"`.
 
+## 3d. Parameters and fitted attributes as built (build step 8, 15 Dec 2026): Proposed
+```python
+CHAIDClassifier(target="nominal", *, method="chaid", compat="kass", alpha_merge=0.05,
+                alpha_split=0.05, resplit=False, alpha_split_merge=0.049, min_parent=100,
+                min_child=50, max_depth=5, max_nodes=1000, chi2="pearson", scores=None,
+                epsilon=0.001, max_iterations=100, max_bins=10, predictor_types=None, n_jobs=-1)
+CHAIDRegressor(*, method=..., ... the same without target, chi2 and scores)
+fit(X, y, sample_weight=None, case_weight=None)
+```
+- `sample_weight` = **frequency weights** (scikit-learn's name, so its tools pass weights through; a weight of 2 counts a row twice, which is exactly scikit-learn's own equivalence check); `case_weight` = SPSS case weights. Negative weights are an error; rows with a zero or missing weight are not used.
+- `chi2` (`"pearson"` / `"likelihood"`), `scores` (ordinal target only), `epsilon` and `max_iterations` (expected frequencies). Named `max_iterations` rather than `max_iter` because scikit-learn treats `max_iter` as an optimiser's limit and then requires an `n_iter_` result.
+- `predictor_types`: a list in column order or a dict by column name (section 4a); `max_bins`: bins of continuous predictors.
+- Methods: `fit`, `predict`, `predict_proba` (classifier), `apply` (node ids), `score` (accuracy / R²), `get_params` / `set_params`, `set_output(transform="pandas")` (Series / DataFrame with the input's index), `to_text`, `to_rules`, `to_frame`, `get_depth`; properties `node_count`, `n_leaves`.
+- Fitted attributes: `tree_`, `encoder_`, `classes_` / `n_classes_` (classifier), `n_features_in_`, `feature_names_in_` (DataFrame with string column names only), `n_samples_fit_`.
+- A float target with non-integer values given to the classifier is an error that points to the regressor (scikit-learn's "Unknown label type" convention).
+- scikit-learn's estimator checks (1.10) all pass for the classifier (nominal, ordinal, exhaustive / spss) and the regressor, run with small size limits (`min_parent=2, min_child=1`) because the SPSS defaults do not split the checks' tiny datasets.
+
 ## 4. Dependencies: Agreed
 - **Runtime (required):** numpy only.
 - **Optional, fully supported when installed:** pandas (section 4a), scikit-learn (ecosystem integration).

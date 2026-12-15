@@ -39,3 +39,28 @@ def is_series(obj):
 
 def is_pandas(obj):
     return is_dataframe(obj) or is_series(obj)
+
+
+def sklearn_tags(estimator, kind, allow_nan=True):
+    """scikit-learn's Tags for one of our estimators (scikit-learn >= 1.6),
+    built without inheriting from BaseEstimator. kind: "classifier" or
+    "regressor"."""
+    from sklearn.utils import ClassifierTags, InputTags, RegressorTags, Tags, TargetTags
+
+    return Tags(
+        estimator_type=kind,
+        target_tags=TargetTags(required=True),
+        transformer_tags=None,
+        classifier_tags=ClassifierTags() if kind == "classifier" else None,
+        regressor_tags=RegressorTags() if kind == "regressor" else None,
+        input_tags=InputTags(allow_nan=allow_nan),
+    )
+
+
+def data_conversion_warning():
+    """scikit-learn's DataConversionWarning if available, else UserWarning."""
+    if HAS_SKLEARN:
+        from sklearn.exceptions import DataConversionWarning
+
+        return DataConversionWarning
+    return UserWarning

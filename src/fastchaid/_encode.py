@@ -41,7 +41,9 @@ def columns_of(X):
         raise ValueError("X must be 2-dimensional; use X.to_frame() for a single column")
     arr = np.asarray(X)
     if arr.ndim != 2:
-        raise ValueError(f"X must be 2-dimensional, got {arr.ndim} dimension(s)")
+        raise ValueError(f"Expected a 2-dimensional X, got {arr.ndim} dimension(s). Reshape your "
+                         "data either using array.reshape(-1, 1) if your data has a single "
+                         "feature or array.reshape(1, -1) if it contains a single sample.")
     names = [f"x{j}" for j in range(arr.shape[1])]
     return names, [arr[:, j] for j in range(arr.shape[1])], arr.shape[0], False
 
@@ -214,7 +216,7 @@ class ColumnEncoder:
     def fit(self, col, missing, freq, max_bins):
         present = ~missing
         if self.type == CONTINUOUS:
-            values = self._as_float(col)[present]
+            values = self._as_float(col, present)
             self.cuts = spss_bin_cuts(values, freq[present], max_bins)
             return self
         if is_series(col) and isinstance(col.dtype, pd.CategoricalDtype):
@@ -234,8 +236,8 @@ class ColumnEncoder:
         self._build_lookup()
         return self
 
-    def _as_float(self, col):
-        values = _object_values(col)
+    def _as_float(self, col, present):
+        values = _object_values(col)[present]
         try:
             return np.asarray(values, dtype=float)
         except (TypeError, ValueError):
@@ -272,7 +274,7 @@ class ColumnEncoder:
         codes = np.empty(n, dtype=np.uint16)
         present = ~missing
         if self.type == CONTINUOUS:
-            values = self._as_float(col)[present]
+            values = self._as_float(col, present)
             if len(self.cuts):
                 idx = np.searchsorted(self.cuts, values, side="left")
                 np.minimum(idx, len(self.cuts) - 1, out=idx)
