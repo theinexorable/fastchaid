@@ -19,6 +19,7 @@ sets a cancel flag that every compiled loop checks (limit 9).
 """
 
 import os
+import sys
 import threading
 from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from dataclasses import dataclass
@@ -37,7 +38,8 @@ class Thresholds:
     (one unit is one code read while building a table). Measured by
     ``tests/test_bench_dispatch.py`` (Linux x86-64, 15 Dec 2026: about 0.9
     billion units per second and thread, pool start-up 0.3 ms, 13 us per
-    task); Windows values to be measured on the owner's machine."""
+    task; Windows: 1.1 billion units per second, 1.0 ms start-up with 16
+    threads, 9 us per task)."""
 
     #: below this, a whole fit (or the rest of a tree) runs sequentially
     fit: int = 4_000_000
@@ -49,7 +51,11 @@ class Thresholds:
     predict_rows: int = 50_000
 
 
-DEFAULT_THRESHOLDS = Thresholds()
+# Measured by tests/test_bench_dispatch.py, 15 Dec 2026. Windows starts a
+# thread pool more slowly (1.0 ms with 16 threads, against 0.3 ms on Linux
+# with 2), so a fit needs more work there before threads pay off.
+DEFAULT_THRESHOLDS = (Thresholds(fit=20_000_000, big_node=2_000_000, batch=200_000)
+                      if sys.platform == "win32" else Thresholds())
 
 
 def cpu_count():
