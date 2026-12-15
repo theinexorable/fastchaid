@@ -68,7 +68,7 @@ build = "cp312-* cp313-* cp314-* cp314t-*"
 skip = "*-musllinux_* *-win32 *_i686"
 build-frontend = "build"
 test-requires = ["pytest>=8", "scipy", "mpmath", "scikit-learn", "pandas"]
-test-sources = ["tests"]
+test-sources = ["tests", "docs", "pyproject.toml"]
 test-command = "pytest -q -p no:cacheprovider tests"
 
 [tool.cibuildwheel.windows]
