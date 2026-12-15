@@ -2,6 +2,12 @@
 
 All notable changes, one section per release ([semantic versioning](https://semver.org/)).
 
+## Unreleased
+
+- Exhaustive CHAID: Bonferroni multipliers now match what IBM SPSS computes
+  (floating predictors c(c-1)/2 instead of (c-1)²; 1 when no categories are
+  merged), as measured by the openCHAID R package.
+
 ## 0.1.0 (2026-12-15)
 
 Initial version.
