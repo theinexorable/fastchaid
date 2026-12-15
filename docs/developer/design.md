@@ -508,7 +508,7 @@ Parameters of `fastchaid.ensemble.CHAIDClassifier` / `CHAIDRegressor`, in additi
 
 **5. Combining rule: Agreed**
 - **Name: `combining_rule`** (SPSS's term).
-- **Classifier:** `"voting"` (each tree votes; `predict_proba` = vote shares), `"highest_probability"` (the single most confident tree decides), `"highest_mean_probability"` (average the trees' class probabilities; soft voting, as in scikit-learn's random forests). **Default: `"voting"`** (SPSS's first option; SPSS's actual default for categorical targets was not found in the documentation; to verify).
+- **Classifier:** `"voting"` (each tree votes; `predict_proba` = vote shares), `"highest_probability"` (the single most confident tree decides), `"highest_mean_probability"` (average the trees' class probabilities; soft voting, as in scikit-learn's random forests). **Default: `"voting"`** (SPSS Modeler's default for categorical targets; verified 15 Dec 2026, section 12.6).
 - **Regressor:** `"mean"` or `"median"`. **Default: `"mean"`** (SPSS default, confirmed: `COMBINING_RULE_CONTINUOUS = MEAN**`).
 - **Bagging only**; boosting always uses its weighted vote / weighted median, so the option is rejected there.
 - For reference: SPSS's CHAID node properties are `set_ensemble_method = "Voting" | "HighestProbability" | "HighestMeanProbability"` and `range_ensemble_method = "Mean" | "Median"`.
