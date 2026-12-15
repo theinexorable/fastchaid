@@ -49,6 +49,7 @@ dev = [{ include-group = "build" }, { include-group = "test" }]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]  # lets tests import the reference implementation (tests/reference.py)
 addopts = ["--import-mode=importlib", "-ra"]
 markers = ["benchmark: speed measurements; skipped unless pytest is run with --benchmark"]
 xfail_strict = true

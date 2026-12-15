@@ -38,6 +38,16 @@ Methods are "CHAID" and "Exhaustive CHAID". There is no separate "kass" method.
 - Two points the guide leaves open, decided here: (1) the guide's row-effects step 2 prints n_.j in the numerator of α_i, but its own right-hand side (α_i n_i. / Σ_j m_ij) shows n_i. is meant, which is used; (2) an empty cell has no average case weight, so the table's overall average w.. / n.. is used, which makes equal case weights give exactly the unweighted expected frequencies.
 - Checked against scipy and against independent maximum-likelihood fits of the same Poisson log-linear models: with a tight tolerance the guide's iterations reach those fits to about 1e-9 or better.
 
+**Merging rules (build step 4, 15 Dec 2026): Proposed where the sources are silent or differ** (implemented in `_native/_merge.pyx`, checked against the pure-Python reference in `tests/reference.py`):
+- Merging stops at two groups (SPSS step 1); Kass would merge two alike categories into one, but then the predictor could not split anyway.
+- Kass step 3 (re-splitting, off by default): under `compat="kass"` every compound group of 3 or more categories is checked after each merge (Kass's wording), under `compat="spss"` only the newly formed one (SPSS step 4). A nominal compound is split exactly over all binary splits up to 12 categories (`exact_split_limit`), above that only between categories ordered by their share of the node's most frequent class (continuous target: by mean).
+- Missing category of an ordinal predictor: under `"kass"` it may join any group during merging (Kass's floating category); under `"spss"` it is set aside, then joined to its most similar group or kept separate, whichever gives the smaller **adjusted** p-value (the guide says "p-value"; the two options have different numbers of groups, so the adjusted one is compared).
+- Groups smaller than `min_child` (sum of frequency weights) are merged, smallest first, with their most similar eligible group (SPSS step 6; adjacent for ordinal predictors, any for the missing-only group).
+- Exhaustive CHAID: the merge sequence runs down to two groups, and the grouping with the smallest unadjusted p-value is kept (SPSS guide). Its Bonferroni multiplier is the sum, over v = 2..c groups, of the number of eligible pairs among v groups (nominal v(v-1)/2, ordinal v-1, floating 2v-3). Source: the SPSS Statistics algorithms document describes it as "the sum of number of possible ways of merging two categories at each iteration"; the exact summation limits could not be read from the available copies, so this is **unverified**.
+- Ties (equal p-values) go to the pair of lowest group positions, so results are deterministic.
+- Kass's Table 2 is reproduced: {1960, 1961} and {1962, 1963}, X² = 13.7 on 3 df, Bonferroni multiplier 7, adjusted p about 0.023 (Kass: 0.024).
+- Speed: about 15-20 us per predictor per node for 10-12 categories, 130 us for 40 (nominal target).
+
 ## 3. Public API: Agreed
 Estimators follow the **scikit-learn interface**: fit / predict / predict_proba, get_params / set_params, and use in pipelines, GridSearchCV and clone().
 - The interface is implemented directly rather than by inheriting `sklearn.base.BaseEstimator`, so scikit-learn is **optional**: integration works whenever it is installed. scikit-learn's estimator checks run in the test suite.
