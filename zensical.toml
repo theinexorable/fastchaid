@@ -1,0 +1,75 @@
+# Documentation site (design record, section 9.5). Build: zensical build --strict
+[project]
+site_name = "fastchaid"
+site_description = "Fast CHAID decision trees and CHAID ensembles for Python"
+site_url = "https://theinexorable.github.io/fastchaid/"
+repo_url = "https://github.com/theinexorable/fastchaid"
+repo_name = "theinexorable/fastchaid"
+copyright = "Copyright &copy; 2026, TheInexorable"
+docs_dir = "docs"
+nav = [
+  { "Home" = "index.md" },
+  { "User guide" = [
+    { "Quickstart" = "user_guide/quickstart.md" },
+    { "Algorithms" = "user_guide/algorithms.md" },
+    { "Kass vs SPSS" = "user_guide/kass_vs_spss.md" },
+    { "Ensembles" = "user_guide/ensembles.md" },
+    { "Feature importance" = "user_guide/feature_importance.md" },
+    { "Parallelism" = "user_guide/parallelism.md" },
+  ] },
+  { "API reference" = [
+    { "Single trees" = "api/single_trees.md" },
+    { "Ensembles" = "api/ensemble.md" },
+  ] },
+  { "Examples" = [
+    { "Credit default" = "examples/credit_default.md" },
+  ] },
+  { "Performance" = "performance.md" },
+  { "Changelog" = "changelog.md" },
+  { "References" = "references.md" },
+  { "Developers" = [
+    { "Design record" = "developer/design.md" },
+    { "Contributing" = "developer/contributing.md" },
+  ] },
+]
+
+[project.theme]
+language = "en"
+features = [
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.top",
+  "search.highlight",
+]
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.arithmatex.generic = true
+pymdownx.details = {}
+pymdownx.highlight = {}
+pymdownx.inlinehilite = {}
+pymdownx.superfences = {}
+
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["src"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+docstring_style = "numpy"
+show_source = false
+show_root_heading = true
+show_root_full_path = true
+members_order = "source"
+filters = ["!^_"]
+inherited_members = true
+merge_init_into_class = true
+separate_signature = true
+show_signature_annotations = false

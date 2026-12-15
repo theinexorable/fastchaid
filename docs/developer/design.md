@@ -31,6 +31,31 @@ The **full SPSS-style family**:
 
 Methods are "CHAID" and "Exhaustive CHAID". There is no separate "kass" method.
 
+**Statistical tests (build step 2, 15 Dec 2026), as in the SPSS Modeler Algorithms Guide, "CHAID Algorithms", "Statistical Tests Used":**
+- Nominal target: Pearson X² or likelihood-ratio G² on the predictor-by-target table of frequency-weighted counts; expected frequencies n_i. n_.j / n.. without case weights, and with case weights m_ij = α_i β_j / w̄_ij (w̄_ij = the cell's average case weight) from the guide's iterative procedure (stop when no expected frequency changes by `epsilon` or more, or after `max_iter` iterations). df = (rows with data − 1) × (target categories − 1).
+- Ordinal target: H² = 2 Σ m̂̂ ln(m̂̂ / m̂) between Goodman's row-effects model and independence, df = rows with data − 1; target scores default to 1, 2, ..., J.
+- Continuous target: one-way ANOVA F with means weighted by case × frequency weights and df2 = (sum of frequency weights) − groups; computed from per-category weighted count, mean and sum of squared deviations, which combine exactly when categories merge.
+- Two points the guide leaves open, decided here: (1) the guide's row-effects step 2 prints n_.j in the numerator of α_i, but its own right-hand side (α_i n_i. / Σ_j m_ij) shows n_i. is meant, which is used; (2) an empty cell has no average case weight, so the table's overall average w.. / n.. is used, which makes equal case weights give exactly the unweighted expected frequencies.
+- Checked against scipy and against independent maximum-likelihood fits of the same Poisson log-linear models: with a tight tolerance the guide's iterations reach those fits to about 1e-9 or better.
+
+**Merging rules (build step 4, 15 Dec 2026): Proposed where the sources are silent or differ** (implemented in `_native/_merge.pyx`, checked against the pure-Python reference in `tests/reference.py`):
+- Merging stops at two groups (SPSS step 1); Kass would merge two alike categories into one, but then the predictor could not split anyway.
+- Kass step 3 (re-splitting, off by default): under `compat="kass"` every compound group of 3 or more categories is checked after each merge (Kass's wording), under `compat="spss"` only the newly formed one (SPSS step 4). A nominal compound is split exactly over all binary splits up to 12 categories (`exact_split_limit`), above that only between categories ordered by their share of the node's most frequent class (continuous target: by mean).
+- Missing category of an ordinal predictor: under `"kass"` it may join any group during merging (Kass's floating category); under `"spss"` it is set aside, then joined to its most similar group or kept separate, whichever gives the smaller **adjusted** p-value (the guide says "p-value"; the two options have different numbers of groups, so the adjusted one is compared).
+- Groups smaller than `min_child` (sum of frequency weights) are merged, smallest first, with their most similar eligible group (SPSS step 6; adjacent for ordinal predictors, any for the missing-only group).
+- Exhaustive CHAID: the merge sequence runs down to two groups, and the grouping with the smallest unadjusted p-value is kept (SPSS guide). Its Bonferroni multiplier is the sum, over v = 2..c groups, of the number of eligible pairs among v groups (nominal v(v-1)/2, ordinal v-1, floating 2v-3). Source: the SPSS Statistics algorithms document describes it as "the sum of number of possible ways of merging two categories at each iteration"; the exact summation limits could not be read from the available copies, so this is **unverified**.
+- Ties (equal p-values) go to the pair of lowest group positions, so results are deterministic.
+- Kass's Table 2 is reproduced: {1960, 1961} and {1962, 1963}, X² = 13.7 on 3 df, Bonferroni multiplier 7, adjusted p about 0.023 (Kass: 0.024).
+- Speed: about 15-20 us per predictor per node for 10-12 categories, 130 us for 40 (nominal target).
+
+**Tree growing (build step 6, 15 Dec 2026): Proposed where the sources are silent** (implemented in `_native/_grow.pyx`, checked against the pure-Python reference grower in `tests/reference.py`):
+- Kass step 4: the predictor with the smallest Bonferroni-adjusted p-value splits the node if that p-value is at most `alpha_split`. Equal adjusted p-values: the smaller unadjusted p-value wins, then the lower predictor position.
+- A node is not split when it is at `max_depth`, has fewer rows (sum of frequency weights) than `min_parent`, is pure (one class; continuous target: no variation), or no predictor gives two groups; child sizes are enforced by the merging step (`min_child`). The reason is stored per node.
+- Nodes are grown breadth first (node numbers are breadth-first numbers). A split that would take the tree past `max_nodes` is not made, and growing continues with the next node; growing level by level in parallel (step 7) gives the same tree.
+- Routing (also at prediction time): a code with training data at the node goes to its group's child. An ordinal category without data at that node goes to its lower neighbour's group (else its upper neighbour's), so ordinal groups stay intervals. Any other code without data at the node (a nominal category, the missing code, a category met only at prediction time) stops at that node, and the row gets that node's prediction.
+- Class probabilities of a node come from its case- and frequency-weighted class counts; the predicted class is the most probable (ties to the lower class). A continuous target's node prediction is its case- and frequency-weighted mean.
+- Speed (one thread, 200,000 rows, 20 predictors of 10 categories): about 0.13 s for a nominal target, 0.8 s for a continuous one.
+
 ## 3. Public API: Agreed
 Estimators follow the **scikit-learn interface**: fit / predict / predict_proba, get_params / set_params, and use in pipelines, GridSearchCV and clone().
 - The interface is implemented directly rather than by inheriting `sklearn.base.BaseEstimator`, so scikit-learn is **optional**: integration works whenever it is installed. scikit-learn's estimator checks run in the test suite.
@@ -85,11 +110,28 @@ A parameter selects how the two algorithm differences between the sources are ha
 - Purpose: results can be checked against SPSS Modeler when required.
 - Cost: small extra code in the merge kernel. The test suite checks both settings, including Kass's worked example (Table 2) for `"kass"`.
 
+## 3d. Parameters and fitted attributes as built (build step 8, 15 Dec 2026): Proposed
+```python
+CHAIDClassifier(target="nominal", *, method="chaid", compat="kass", alpha_merge=0.05,
+                alpha_split=0.05, resplit=False, alpha_split_merge=0.049, min_parent=100,
+                min_child=50, max_depth=5, max_nodes=1000, chi2="pearson", scores=None,
+                epsilon=0.001, max_iterations=100, max_bins=10, predictor_types=None, n_jobs=-1)
+CHAIDRegressor(*, method=..., ... the same without target, chi2 and scores)
+fit(X, y, sample_weight=None, case_weight=None)
+```
+- `sample_weight` = **frequency weights** (scikit-learn's name, so its tools pass weights through; a weight of 2 counts a row twice, which is exactly scikit-learn's own equivalence check); `case_weight` = SPSS case weights. Negative weights are an error; rows with a zero or missing weight are not used.
+- `chi2` (`"pearson"` / `"likelihood"`), `scores` (ordinal target only), `epsilon` and `max_iterations` (expected frequencies). Named `max_iterations` rather than `max_iter` because scikit-learn treats `max_iter` as an optimiser's limit and then requires an `n_iter_` result.
+- `predictor_types`: a list in column order or a dict by column name (section 4a); `max_bins`: bins of continuous predictors.
+- Methods: `fit`, `predict`, `predict_proba` (classifier), `apply` (node ids), `score` (accuracy / R²), `get_params` / `set_params`, `set_output(transform="pandas")` (Series / DataFrame with the input's index), `to_text`, `to_rules`, `to_frame`, `get_depth`; properties `node_count`, `n_leaves`.
+- Fitted attributes: `tree_`, `encoder_`, `classes_` / `n_classes_` (classifier), `n_features_in_`, `feature_names_in_` (DataFrame with string column names only), `n_samples_fit_`.
+- A float target with non-integer values given to the classifier is an error that points to the regressor (scikit-learn's "Unknown label type" convention).
+- scikit-learn's estimator checks (1.10) all pass for the classifier (nominal, ordinal, exhaustive / spss) and the regressor, run with small size limits (`min_parent=2, min_child=1`) because the SPSS defaults do not split the checks' tiny datasets.
+
 ## 4. Dependencies: Agreed
 - **Runtime (required):** numpy only.
 - **Optional, fully supported when installed:** pandas (section 4a), scikit-learn (ecosystem integration).
 - **Build only:** meson-python (with Meson and Ninja), Cython, numpy headers, and a C compiler (section 9.6). Users on Windows x64 and Linux (x64, ARM) install prebuilt wheels and need no compiler; macOS users install from source, which needs Apple's command-line compiler tools (section 13.3).
-- **Tests only:** pytest, scipy (reference values), scikit-learn, pandas.
+- **Tests only:** pytest, scipy and mpmath (reference values; mpmath gives 50-digit values far in the tail), scikit-learn, pandas.
 - **Docs only:** Zensical (pinned version) and mkdocstrings-python (section 9.5).
 
 ## 4a. pandas support: Agreed
@@ -103,9 +145,17 @@ pandas is **optional but first-class**: with pandas installed, the library works
 - **Tests:** a dedicated pandas test suite covers all of the above.
 - Reason: keeps the required dependencies minimal (numpy only) while giving pandas users full support.
 
+**Encoding details (build step 5, 15 Dec 2026): Proposed** (implemented in `_encode.py`):
+- Every predictor becomes uint16 codes: one per category, then `missing_code` (= number of categories) and `unseen_code` (= missing_code + 1). Up to 65,533 categories per predictor.
+- Default predictor type (as SPSS measurement levels): numeric columns are continuous, ordered pandas categoricals ordinal, everything else (strings, booleans, unordered categoricals) nominal; date/time columns are refused. `predictor_types` (a list, or a dict by column name) overrides.
+- Continuous predictors are binned once, before growing, with the SPSS rule (k = 10) using **frequency weights** (case weights do not count rows); they then behave as ordinal predictors whose missing code is the floating category.
+- Categories met only at prediction time get `unseen_code`; the row stops at the first node that splits on that predictor and takes that node's prediction (section 2, "Tree growing").
+- Rows used in fitting (SPSS "Blank Handling"): target present, at least one predictor present, frequency and case weights present and positive.
+
 ## 5. Performance backend: Agreed
 **Cython** compiled code for summary-table building, category merging (Kass steps 2-3, Exhaustive CHAID), all statistical tests, the **tree-growing loop itself** and prediction (organisation: section 9.3). The chi-square and F p-values come from the library's own C functions, computed in log space so they stay exact where scipy's `logsf` underflows to -inf. No scipy at runtime.
 - Reason: a prototype measured 250-1000x faster than pure Python.
+- **Accuracy of the p-values (build step 1, 15 Dec 2026):** log p-values agree with 50-digit mpmath values to about 1e-14 of max(1, |log p|) over chi-square df 1-5000 and F df (1-200, 1-400,000, also non-integer), including tails far beyond where scipy returns -inf. Two techniques make this hold for the F test with many rows: Temme's form of the prefactors (no subtraction of large, nearly equal numbers), and, when x is close to 1 and the result is small, a continued fraction in double-double arithmetic that keeps x = 1 - y exact. Cost: about 0.1 us per chi-square p-value, 0.3-0.6 us per F p-value, up to about 7 us in the F tail with many rows. The build forbids fused multiply-add contraction (`-ffp-contract=off`), so results do not depend on compiler or CPU.
 - Why the growing loop is compiled too: in an ensemble, Python overhead per node (~50-100 us) multiplies by trees x nodes (e.g. 500 x 200 = 100,000 node steps, 5-10 s of pure overhead), so a whole tree must grow inside one compiled call. The baseline benchmark (section 12) confirmed this: with Python driving the tree, threads gave the prototype almost nothing.
 - Rejected: Numba (heavy llvmlite dependency, JIT warm-up), Rust/PyO3 (second language and toolchain), pure Python (too slow).
 
@@ -151,6 +201,14 @@ A **per-branch switch** chooses between the thread pool and in-thread execution.
 - **Same result on all paths:** all paths run the same compiled code with the same combination order (and the same per-tree seeds in ensembles), so the choice affects speed only, never the result. The test suite forces each path and asserts identical trees.
 - `n_jobs=1` always takes the sequential path.
 - **Thresholds:** measured by benchmark (section 9.4) on Windows and Linux and built in; macOS uses the Linux values until it can be measured; an advanced parameter overrides them.
+
+**As built (build step 7, 15 Dec 2026): Proposed change to the per-branch switch above.** Growing a separate branch as a whole subtree on its own thread cannot respect `max_nodes` (default 1000) in breadth-first order, because whether a node may still split depends on the nodes made in *other* branches before it. So the parallel path works **level by level** instead (implemented in `_dispatch.py` with the stepwise `_entry.Grower`):
+- the nodes of one level are evaluated in parallel: small nodes batched into tasks of about `batch` work, big nodes (at least `big_node` work) with one task per predictor, and also split into row chunks when there are fewer predictors than threads (section 7, limit 1; the chunk tables are added in chunk order, so the sums equal the sequential ones exactly);
+- the level's splits are then decided in node order (so `max_nodes` gives exactly the breadth-first tree), and the rows of the split nodes are regrouped in parallel;
+- once the rest of the tree is below the `fit` threshold, it is finished sequentially in one compiled call, as is a whole fit that starts below it.
+- Every path runs the same compiled steps with the same order of additions; the tests force every path for `n_jobs` 1, 2, 3 and 8 and compare all arrays bit for bit.
+- Ctrl+C: compiled loops check a cancel flag per node and per predictor; a long sequential fit runs in a helper thread so the main thread can set the flag. Measured: a fit that would run for minutes stops within a second.
+- Measured on 2 cores, 1,000,000 rows x 20 predictors: nominal target 0.43 s with 1 thread, 0.25 s with 2; continuous target 2.7 s and 1.5 s. The thresholds are provisional until step 11 measures them.
 
 ## 9. File structure: in progress (decided with the project owner, question by question)
 
@@ -249,6 +307,7 @@ src/fastchaid/_native/
   - It stays in Cython throughout, with bounds-checked debug builds and typed arrays.
   - scikit-learn's tree code uses the same pattern (several .pyx files connected through .pxd files, calling each other at C speed).
   - One door from Python (`_entry`) keeps the internals private.
+  - Exception (Agreed 15 Dec 2026, build plan): each compiled module may also expose a few small Python-callable test functions (names starting with `_test_`), used only by the test suite, so statistics, tables and merging can be tested on their own; library code still goes through `_entry` only.
   - The math lives in a plain C header, the easiest piece to check against the formulas.
 - Python/C boundary:
   - Data passes once per fit without copying (codes as 1-2 byte integers column by column, row indexes, target, weights).
@@ -349,6 +408,10 @@ docs/
 
 **This design record is split:** the user-facing parts (algorithms, the Kass / SPSS switch and defaults, ensembles, CSI and the variance-based importance) become `user_guide/` pages; the internal decisions (architecture, threading, file structure, rejected options) become `developer/design.md`. This project document remains the working record until then.
 
+**As built (build step 12, 15 Dec 2026):** Zensical 0.1.6 with mkdocstrings-python 2.0.11, pinned in the `docs` dependency group; `zensical build --strict` passes. Two details (Proposed):
+- The estimators' docstrings are written out in full in each class (the four classes repeat the common parameter text), because mkdocstrings reads the source statically and cannot follow docstrings assembled at import time. `tests/test_docs.py` checks that every parameter of every estimator is documented.
+- The examples in `docs/*.md` and in the docstrings run through `tests/test_docs.py` (the standard library's doctest), so a plain `pytest` runs them without a `--doctest-glob` setting.
+
 ### 9.6 Build system: Agreed (meson-python)
 **Build backend: meson-python**, the backend numpy, scipy and scikit-learn build with. Meson compiles the Cython modules; `pyproject.toml` names meson-python as the build backend.
 
@@ -445,7 +508,7 @@ Parameters of `fastchaid.ensemble.CHAIDClassifier` / `CHAIDRegressor`, in additi
 
 **5. Combining rule: Agreed**
 - **Name: `combining_rule`** (SPSS's term).
-- **Classifier:** `"voting"` (each tree votes; `predict_proba` = vote shares), `"highest_probability"` (the single most confident tree decides), `"highest_mean_probability"` (average the trees' class probabilities; soft voting, as in scikit-learn's random forests). **Default: `"voting"`** (SPSS's first option; SPSS's actual default for categorical targets was not found in the documentation; to verify).
+- **Classifier:** `"voting"` (each tree votes; `predict_proba` = vote shares), `"highest_probability"` (the single most confident tree decides), `"highest_mean_probability"` (average the trees' class probabilities; soft voting, as in scikit-learn's random forests). **Default: `"voting"`** (SPSS Modeler's default for categorical targets; verified 15 Dec 2026, section 12.6).
 - **Regressor:** `"mean"` or `"median"`. **Default: `"mean"`** (SPSS default, confirmed: `COMBINING_RULE_CONTINUOUS = MEAN**`).
 - **Bagging only**; boosting always uses its weighted vote / weighted median, so the option is rejected there.
 - For reference: SPSS's CHAID node properties are `set_ensemble_method = "Voting" | "HighestProbability" | "HighestMeanProbability"` and `range_ensemble_method = "Mean" | "Median"`.
@@ -465,6 +528,18 @@ Parameters of `fastchaid.ensemble.CHAIDClassifier` / `CHAIDRegressor`, in additi
 - **Alias rules:** if `seed` is set, it is used, and `random_state` must be left at its default; changing both raises a clear error at `fit`. An explicit `random_state=666` cannot be told apart from the default, so in that one case `seed` wins (documented).
 - **What it controls:** bootstrap samples, random predictor subsets, and SAMME's random tie-breaking. Each tree (or boosting round) gets its own random stream derived from this seed, so the same seed gives the identical ensemble on any machine and for any `n_jobs`.
 - **Ensemble classes only:** single CHAID trees are fully deterministic (ties broken by lowest index) and take no seed.
+
+### 10.6 As built (build step 9, 15 Dec 2026): Proposed where the guide is silent or the agreed design left a detail open
+Formulas from the owner's copy of the SPSS Modeler Algorithms Guide, "Ensembles Algorithms" (pages 130-134).
+- **Modules:** `ensemble/_base.py` (options, seed, prediction in row blocks, the two classes), `_bagging.py`, `_boosting.py`, `_measures.py`, plus `_combine.py` (the combining rules, shared by prediction, measures and out-of-bag scoring). The ensemble classes do not subclass the single-tree classes, so `isinstance(model, fastchaid.CHAIDClassifier)` means "a single tree".
+- **Bootstrap:** round(N) rows drawn with replacement, row k with probability f_k / N (the guide's sequential binomial draws give the same multinomial distribution); unusable rows are never drawn.
+- **Random streams:** tree m's bootstrap, predictor subset and per-node subsets each come from their own stream of the seed (node subsets: one stream per node number), so the ensemble is the same for any `n_jobs` and either growing path.
+- **`combining_rule` default** is stored as `None` and resolved to `"voting"` / `"mean"` for bagging; that way setting it with boosting can be rejected. The resolved rule is `combining_rule_` (`"samme"` / `"weighted_median"` for boosting).
+- **Voting ties** go to the class with the highest mean probability among its voters (the guide's formula), then the lower class. **`predict_proba`** returns vote shares (voting and SAMME, weighted by model weight for SAMME), the most confident tree's probabilities (highest probability) or the mean probabilities. The guide's probability of the predicted class is available as **`predict_confidence(X)`**. SAMME ties are broken at random from the seed (reproducible for the same input).
+- **Boosting:** AdaBoost and SAMME exactly as printed, records reweighted through case weights (checked against a by-hand implementation with single trees). Where the guide is silent: a perfect fit (zero error) ends boosting and is kept only if no earlier model was kept; models outside the guide's error range are left out but the weights are still updated ("analysis weights are always updated"); if no model is left, the first is kept with weight 1. `estimator_errors_` records every round's error.
+- **Measures** (`measures_`): accuracy / R² on the training data, weighted by frequency weights, of the naive model, the reference model (one tree on the original data, grown for this purpose), the ensemble and each base model; bagging also gets diversity. The continuous-target diversity is implemented exactly as printed; it is negative when the trees' errors are positively correlated, which contradicts the guide's "between 0 and 1" (unverified).
+- **Out-of-bag:** `oob_score_`, `oob_decision_function_` (classifier) / `oob_prediction_` (regressor), NaN for rows that no tree left out; in-bag rows are kept as packed bits during `fit` only.
+- **scikit-learn checks** pass for bagging and boosting. The one exception is the bagging classifier's weights-versus-repeated-rows check: weighted bootstrap samples differ from samples of repeated rows (scikit-learn's own random forests have the same exception).
 
 ## 11. Predictor importance: Agreed
 For **single trees and ensembles** alike, in `_importance.py` (section 9.2a):
@@ -566,6 +641,15 @@ Properties are not stored in the instance, so the checks pass, and `clone` / `ge
 
 **Saving a model:** both importances are stored on the model at `fit` and saved with it; no training data is kept or saved.
 
+### 11.5 As built (build step 10, 15 Dec 2026)
+- `feature_importances_` (CSI) and the private result behind `predictor_importance` are computed at the end of every `fit` (single trees and ensembles), as agreed; `feature_importance` and `predictor_importance` are read-only properties that raise `NotFittedError` before `fit`.
+- **Groups (Proposed):** every category / bin code of predictor j that occurs in the training data is its own group. Codes that every tree routes the same way have equal means, and splitting a group into parts with equal means leaves the weighted variance unchanged, so this gives exactly the value of the coarser groups without having to find them.
+- **Re-routing:** only rows whose path meets a split on j are re-routed, from their topmost such split (compiled `fc_reroute`); the other rows' contribution does not depend on j's value and cancels in the variance. One task per (tree, predictor) on the thread pool.
+- **Ensembles:** for the linear combining rules (voting, SAMME's weighted vote shares, highest mean probability, mean) each tree's part is computed separately and summed; for the others (highest probability, median, AdaBoost's weighted median) the combined prediction is recomputed for every (predictor, code), as agreed.
+- **Classifier:** S_j per class, averaged over the classes whose predicted probability varies.
+- **Checked** against the brute-force definition (every row predicted with column j set to each value) for single trees (nominal, ordinal, continuous; with frequency weights and missing values) and for every ensemble rule: equal to about 1e-9. CSI checked by hand for both target types and for the ensemble averaging rules.
+- **Cost:** about 20% of a single tree's fit (400,000 rows x 20 predictors: 0.7 s of 3.4 s on 2 threads).
+
 ## 12. Baseline benchmark: the old prototype vs scikit-learn (11 Dec 2026)
 The numbers fastchaid has to beat. Measured on the **old prototype** (the pre-restart Cython code, kept only for experiments), not on fastchaid, which is not written yet. The script (`bench.py`) becomes `tests/test_bench_baseline.py` (section 9.4), so the same comparison is re-run on fastchaid.
 
@@ -634,6 +718,17 @@ All sensible models reach R² ≈ 0.986, RMSE ≈ 3.0, MAE ≈ 2.4, which is the
 4. **Ensembles ran one tree after another** and still fitted about 3x faster than the random forest at 400k (13 s vs 43 s on 2 cores). **Target:** one task per tree (section 8) on top of that.
 5. **Tree size:** with multi-way splits, a depth-5 CHAID tree had 545 leaves vs 32 for scikit-learn's binary tree; depth alone does not keep CHAID trees small (relevant to the documentation and the default limits).
 6. **Re-run on fastchaid** with the same data, split and models, plus a harder regression target and a machine with more cores.
+
+### 12.6 Re-run on fastchaid (build step 11, 15 Dec 2026)
+Same machine class (cloud workspace, 2 cores, Linux, Python 3.13.18), same data, split and limits; the harder regression target `risk_score` (the default model's linear predictor plus noise, from its own random stream) was added to the generator (`tests/bench_data.py`). Full tables: `docs/performance.md` (generated by `tests/bench_report.py` from `pytest --benchmark` results).
+- **Single trees, fit:** 400k rows, classification: 0.81 s (2 threads) vs 1.37 s for the prototype and 2.1 s for scikit-learn's tree with the same limits; same AUC as the prototype (0.788 vs scikit-learn 0.773). Regression (`risk_score`, 400k): R² 0.679 vs 0.653 for scikit-learn's tree.
+- **Bagging and random forests (probabilities averaged):** 400k rows, 10 trees: 3.5 s (prototype 13 s), AUC 0.795; 100-tree random forest (`max_features="sqrt", feature_scope="node"`): 26 s vs 54 s for scikit-learn's forest, AUC 0.801 vs 0.785, log loss 0.242 vs 0.273. HistGradientBoosting stays the most accurate (AUC 0.809).
+- **Prediction:** routing 100,000 rows through a tree takes 0.005 s (scikit-learn's tree: 0.012 s including its input checks); with fastchaid's encoding of a pandas DataFrame it is 0.07 s, so the encoder now dominates prediction time (to optimise later).
+- **Speed-ups made in this step** (results unchanged): input checks no longer loop over categorical columns in Python; binning sorts once; the exact importance follows each re-routed row once for all codes of a predictor, branching at the splits on that predictor (`fc_jweights`), instead of once per code; bootstrap draws without weights are uniform. A 400k-row tree went from 2.4 s to 1.0 s (1 thread); 10-tree bagging from 9.7 s to 3.5 s.
+- **Dispatch thresholds (Linux, 2 cores):** about 0.6-0.9 billion row x predictor units per second and thread, pool start-up 0.3 ms, 13 µs per task; built-in values set to `fit=4,000,000`, `big_node=2,000,000`, `batch=250,000`. Windows values to be measured on the owner's machine.
+- **Decided by the owner (15 Dec 2026): the classifier's default stays `combining_rule="voting"` (majority voting), as in SPSS Modeler.** Checked in IBM's documentation: the modeling-nodes guide says ensemble predictions for categorical targets can be combined by voting, highest probability or highest mean probability, voting being the category with the highest probability most often across the base models; IBM's Modeler course material states that voting is the default for categorical targets. The benchmark finding stays documented: with a rare class, vote shares from `predict_proba` rank rows poorly (AUC 0.59-0.64 here, against 0.795 with `"highest_mean_probability"`), so the user guide recommends `"highest_mean_probability"` when probabilities matter, and the benchmarks use it for probability-based scores.
+- **Boosting, continuous target** is the slowest model (400k rows: 23-27 s for 10 rounds), because AdaBoost's weighted median is not linear, so the exact importance recomputes the combined prediction for every predictor code.
+- Threads: 2 cores give 1.2-1.3x on single trees (encoding and parts of the importance are sequential) and 1.5x on bagging; a machine with more cores is still needed for the near-linear target.
 
 ## 13. Release: in progress
 

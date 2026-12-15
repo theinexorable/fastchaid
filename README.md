@@ -8,10 +8,44 @@ Fast CHAID decision trees and CHAID ensembles for Python, with a scikit-learn co
 - **Speed:** compiled Cython core and multi-threading with the standard library; numpy is the only required dependency (pandas and scikit-learn are supported when installed).
 - **Python:** 3.12 and newer, including free-threaded builds.
 
-## Status
+## Installation
 
-Design phase: no code yet. The agreed design is recorded in [docs/developer/design.md](docs/developer/design.md). The first release will be 0.1.0.
+```
+pip install fastchaid             # numpy only
+pip install "fastchaid[pandas]"   # with pandas support
+```
+
+Prebuilt wheels: Windows x64 for CPython 3.12, 3.13, 3.13t, 3.14 and 3.14t. On other platforms pip builds fastchaid from the source archive, which needs a C compiler.
+
+## Example
+
+```python
+import fastchaid
+import fastchaid.ensemble as fce
+
+tree = fastchaid.CHAIDClassifier().fit(X, y)          # SPSS default limits
+print(tree.to_text())
+forest = fce.CHAIDClassifier(max_features="sqrt", feature_scope="node",
+                             combining_rule="highest_mean_probability").fit(X, y)
+forest.predict_proba(X_new)
+```
+
+## Documentation
+
+The user guide, API reference and benchmarks are in [docs/](https://github.com/theinexorable/fastchaid/tree/main/docs); the design record with every decision is [docs/developer/design.md](https://github.com/theinexorable/fastchaid/blob/main/docs/developer/design.md), and the changes per release are in the [changelog](https://github.com/theinexorable/fastchaid/blob/main/docs/changelog.md).
+
+## Building from source
+
+Needs Python 3.12+ and a C compiler (on Windows: Visual Studio Build Tools, "Desktop development with C++").
+
+```
+pip install --group dev
+pip install -e . --no-build-isolation
+pytest                      # pytest --benchmark also runs the benchmarks
+```
+
+After changing a Cython file, the next `import fastchaid` recompiles it automatically.
 
 ## Licence
 
-BSD-3-Clause; see [LICENSE](LICENSE).
+BSD-3-Clause; see [LICENSE](https://github.com/theinexorable/fastchaid/blob/main/LICENSE).

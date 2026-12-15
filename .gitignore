@@ -32,3 +32,6 @@ site/
 .spyproject/
 .DS_Store
 Thumbs.db
+
+# Benchmark results (tests/.benchmarks/results.jsonl)
+tests/.benchmarks/

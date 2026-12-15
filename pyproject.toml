@@ -1,0 +1,81 @@
+[build-system]
+build-backend = "mesonpy"
+requires = [
+    "meson-python>=0.18",
+    "Cython>=3.1",
+]
+
+[project]
+name = "fastchaid"
+version = "0.1.0"
+description = "Fast CHAID decision trees and CHAID ensembles with a scikit-learn compatible API"
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+authors = [{ name = "TheInexorable" }]
+requires-python = ">=3.12"
+dependencies = ["numpy>=1.26"]
+keywords = ["CHAID", "Exhaustive CHAID", "decision tree", "bagging", "boosting", "scikit-learn"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Programming Language :: Cython",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: Free Threading",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.optional-dependencies]
+pandas = ["pandas>=2.2"]
+sklearn = ["scikit-learn>=1.6"]
+
+[project.urls]
+Homepage = "https://github.com/theinexorable/fastchaid"
+Source = "https://github.com/theinexorable/fastchaid"
+Issues = "https://github.com/theinexorable/fastchaid/issues"
+Changelog = "https://github.com/theinexorable/fastchaid/blob/main/docs/changelog.md"
+
+[dependency-groups]
+# Tools to build the compiled part; editable installs need them in the
+# environment: pip install -e . --no-build-isolation
+build = ["meson-python>=0.18", "meson>=1.5", "ninja", "Cython>=3.1"]
+# Test-only (design record, section 4).
+test = ["pytest>=8", "scipy", "mpmath", "scikit-learn", "pandas"]
+# Documentation site (design record, section 9.5): Zensical pinned on purpose;
+# upgrade deliberately and rebuild with --strict.
+docs = ["zensical==0.1.6", "mkdocstrings-python==2.0.11"]
+dev = [{ include-group = "build" }, { include-group = "test" }, { include-group = "docs" }]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]  # lets tests import the reference implementation (tests/reference.py)
+addopts = ["--import-mode=importlib", "-ra"]
+markers = ["benchmark: speed measurements; skipped unless pytest is run with --benchmark"]
+xfail_strict = true
+
+# Release wheels (design record, section 13.2): Windows x64 natively, Linux
+# x64 and ARM (manylinux) through Docker; CPython 3.12-3.14 and the
+# free-threaded 3.14t with cibuildwheel 4; the 3.13t wheel needs cibuildwheel
+# 3.x (4.x dropped it): pip install "cibuildwheel<4", then
+#   CIBW_ENABLE=cpython-freethreading cibuildwheel --only cp313t-win_amd64
+# Each wheel is installed and tested once built.
+[tool.cibuildwheel]
+build = "cp312-* cp313-* cp314-* cp314t-*"
+skip = "*-musllinux_* *-win32 *_i686"
+build-frontend = "build"
+test-requires = ["pytest>=8", "scipy", "mpmath", "scikit-learn", "pandas"]
+test-sources = ["tests", "docs", "pyproject.toml"]
+test-command = "pytest -q -p no:cacheprovider tests"
+
+[tool.cibuildwheel.windows]
+archs = ["AMD64"]
+
+[tool.cibuildwheel.linux]
+archs = ["x86_64", "aarch64"]
