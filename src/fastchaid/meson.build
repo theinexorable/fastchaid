@@ -1,6 +1,6 @@
 # Python files of the fastchaid package (design record, section 9.2).
 py.install_sources(
-  ['__init__.py', 'py.typed'],
+  ['__init__.py', '_compat.py', '_encode.py', 'py.typed'],
   subdir: 'fastchaid',
 )
 

@@ -120,6 +120,13 @@ pandas is **optional but first-class**: with pandas installed, the library works
 - **Tests:** a dedicated pandas test suite covers all of the above.
 - Reason: keeps the required dependencies minimal (numpy only) while giving pandas users full support.
 
+**Encoding details (build step 5, 15 Dec 2026): Proposed** (implemented in `_encode.py`):
+- Every predictor becomes uint16 codes: one per category, then `missing_code` (= number of categories) and `unseen_code` (= missing_code + 1). Up to 65,533 categories per predictor.
+- Default predictor type (as SPSS measurement levels): numeric columns are continuous, ordered pandas categoricals ordinal, everything else (strings, booleans, unordered categoricals) nominal; date/time columns are refused. `predictor_types` (a list, or a dict by column name) overrides.
+- Continuous predictors are binned once, before growing, with the SPSS rule (k = 10) using **frequency weights** (case weights do not count rows); they then behave as ordinal predictors whose missing code is the floating category.
+- Categories met only at prediction time get `unseen_code`; the row stops at the deepest node that split on that predictor (Proposed for step 6).
+- Rows used in fitting (SPSS "Blank Handling"): target present, at least one predictor present, frequency and case weights present and positive.
+
 ## 5. Performance backend: Agreed
 **Cython** compiled code for summary-table building, category merging (Kass steps 2-3, Exhaustive CHAID), all statistical tests, the **tree-growing loop itself** and prediction (organisation: section 9.3). The chi-square and F p-values come from the library's own C functions, computed in log space so they stay exact where scipy's `logsf` underflows to -inf. No scipy at runtime.
 - Reason: a prototype measured 250-1000x faster than pure Python.
