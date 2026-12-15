@@ -31,6 +31,13 @@ The **full SPSS-style family**:
 
 Methods are "CHAID" and "Exhaustive CHAID". There is no separate "kass" method.
 
+**Statistical tests (build step 2, 15 Dec 2026), as in the SPSS Modeler Algorithms Guide, "CHAID Algorithms", "Statistical Tests Used":**
+- Nominal target: Pearson X² or likelihood-ratio G² on the predictor-by-target table of frequency-weighted counts; expected frequencies n_i. n_.j / n.. without case weights, and with case weights m_ij = α_i β_j / w̄_ij (w̄_ij = the cell's average case weight) from the guide's iterative procedure (stop when no expected frequency changes by `epsilon` or more, or after `max_iter` iterations). df = (rows with data − 1) × (target categories − 1).
+- Ordinal target: H² = 2 Σ m̂̂ ln(m̂̂ / m̂) between Goodman's row-effects model and independence, df = rows with data − 1; target scores default to 1, 2, ..., J.
+- Continuous target: one-way ANOVA F with means weighted by case × frequency weights and df2 = (sum of frequency weights) − groups; computed from per-category weighted count, mean and sum of squared deviations, which combine exactly when categories merge.
+- Two points the guide leaves open, decided here: (1) the guide's row-effects step 2 prints n_.j in the numerator of α_i, but its own right-hand side (α_i n_i. / Σ_j m_ij) shows n_i. is meant, which is used; (2) an empty cell has no average case weight, so the table's overall average w.. / n.. is used, which makes equal case weights give exactly the unweighted expected frequencies.
+- Checked against scipy and against independent maximum-likelihood fits of the same Poisson log-linear models: with a tight tolerance the guide's iterations reach those fits to about 1e-9 or better.
+
 ## 3. Public API: Agreed
 Estimators follow the **scikit-learn interface**: fit / predict / predict_proba, get_params / set_params, and use in pipelines, GridSearchCV and clone().
 - The interface is implemented directly rather than by inheriting `sklearn.base.BaseEstimator`, so scikit-learn is **optional**: integration works whenever it is installed. scikit-learn's estimator checks run in the test suite.
