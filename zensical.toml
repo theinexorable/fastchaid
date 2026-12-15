@@ -25,6 +25,7 @@ nav = [
     { "Credit default" = "examples/credit_default.md" },
   ] },
   { "Performance" = "performance.md" },
+  { "Comparison" = "comparison.md" },
   { "Changelog" = "changelog.md" },
   { "References" = "references.md" },
   { "Developers" = [
