@@ -21,8 +21,11 @@
 #   under "spss";
 # - groups smaller than min_child are merged with their most similar eligible
 #   group (SPSS step 6), smallest group first;
-# - Exhaustive CHAID: the Bonferroni multiplier is the sum, over the numbers
-#   of groups v = 2..c, of the number of eligible pairs among v groups.
+# - Exhaustive CHAID: the Bonferroni multiplier is the number of pairs tried
+#   over the merge steps, as IBM SPSS computes it (measured for c = 2..12 in
+#   SPSS 27 and 32 by the openCHAID R package, 0.2.0): nominal c(c^2-1)/6,
+#   ordinal and floating c(c-1)/2, and 1 when no categories are merged. (The
+#   Algorithms Guide prints c(c^2-1)/2 for nominal, three times larger.)
 # Ties are broken by the lowest group position, so results are deterministic.
 
 from libc.math cimport log, INFINITY
@@ -491,8 +494,8 @@ cdef bint _code_has_data(Ctx *c, Py_ssize_t k) noexcept nogil:
 
 
 cdef double _log_bonferroni(Ctx *c, int ncat, int r) noexcept nogil:
-    cdef int kind, v
-    cdef double total = 0.0, pairs
+    cdef int kind
+    cdef double total
     if c.cd.predictor_kind == FC_NOMINAL:
         kind = FC_NOMINAL
     elif c.missing >= 0:
@@ -501,15 +504,13 @@ cdef double _log_bonferroni(Ctx *c, int ncat, int r) noexcept nogil:
         kind = FC_ORDINAL
     if c.ms.method != FC_EXHAUSTIVE:
         return fc_log_bonferroni(kind, ncat, r)
-    for v in range(2, ncat + 1):
-        if kind == FC_NOMINAL:
-            pairs = v * (v - 1) / 2.0
-        elif kind == FC_ORDINAL:
-            pairs = v - 1.0
-        else:
-            pairs = 2.0 * v - 3.0
-        total += pairs
-    return log(total) if total > 0.0 else 0.0
+    if r >= ncat or ncat <= 1:
+        return 0.0                       # nothing merged: multiplier 1
+    if kind == FC_NOMINAL:
+        total = ncat * (ncat * ncat - 1.0) / 6.0
+    else:                                # ordinal and floating alike
+        total = ncat * (ncat - 1.0) / 2.0
+    return log(total)
 
 
 cdef double _adjusted(Ctx *c, double logp, int ncat, int r) noexcept nogil:

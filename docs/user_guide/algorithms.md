@@ -31,7 +31,9 @@ breadth first, and a split that would pass `max_nodes` is not made.
 
 `method="exhaustive"` keeps merging down to two groups and keeps the grouping
 with the smallest p-value along the way, so it does not depend on
-`alpha_merge`. Its Bonferroni multiplier counts the pairs tried at each step.
+`alpha_merge`. Its Bonferroni multiplier counts the pairs tried over the merge
+steps, as IBM SPSS computes it: c(c²−1)/6 for nominal predictors, c(c−1)/2 for
+ordinal ones (with or without missing values), and 1 when nothing is merged.
 
 ## Target types and tests
 

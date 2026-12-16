@@ -155,9 +155,13 @@ def log_bonferroni(ctx, c, r):
     else:
         kind = "ordinal"
     if ctx["method"] == "exhaustive":
-        pairs = {"nominal": lambda v: v * (v - 1) / 2, "ordinal": lambda v: v - 1,
-                 "floating": lambda v: 2 * v - 3}[kind]
-        return math.log(sum(pairs(v) for v in range(2, c + 1)))
+        # SPSS as measured (openCHAID 0.2.0): 1 when nothing is merged;
+        # nominal c(c^2-1)/6, ordinal and floating c(c-1)/2
+        if r >= c or c <= 1:
+            return 0.0
+        if kind == "nominal":
+            return math.log(c * (c * c - 1) / 6)
+        return math.log(c * (c - 1) / 2)
     if kind == "nominal":
         return math.log(stirling2(c, r))
     if kind == "ordinal":

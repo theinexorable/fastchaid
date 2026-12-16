@@ -167,11 +167,17 @@ def test_exhaustive_finds_smallest_p_in_merge_sequence():
     assert ex["logp"] <= ch["logp"] + 1e-12 or ex["n_groups"] != ch["n_groups"]
 
 
-def test_exhaustive_bonferroni_sum():
-    n = np.array([[50, 10], [10, 50], [30, 30], [45, 15], [20, 40]], float)
-    for predictor, pairs in [("nominal", lambda v: v * (v - 1) / 2), ("ordinal", lambda v: v - 1)]:
-        res = M._test_merge(n, predictor=predictor, method="exhaustive")
-        assert math.exp(res["log_bonferroni"]) == pytest.approx(sum(pairs(v) for v in range(2, 6)))
+def test_exhaustive_bonferroni_compiled():
+    # merged (two groups) and unmerged (every category its own group) cases
+    merged = np.array([[50, 10], [52, 9], [10, 50], [11, 49], [48, 12]], float)
+    apart = np.array([[50, 10], [10, 50], [30, 30], [45, 15], [20, 40]], float)
+    for predictor, mult in [("nominal", 5 * 24 / 6), ("ordinal", 5 * 4 / 2)]:
+        res = M._test_merge(merged, predictor=predictor, method="exhaustive")
+        assert res["n_groups"] < res["n_categories"]
+        assert math.exp(res["log_bonferroni"]) == pytest.approx(mult)
+        res = M._test_merge(apart, predictor=predictor, method="exhaustive")
+        if res["n_groups"] == res["n_categories"]:
+            assert res["log_bonferroni"] == 0.0
 
 
 def test_codes_without_data_get_no_group():
@@ -186,3 +192,24 @@ def test_heuristic_split_for_large_nominal_compound():
     n = structured_counts(rng, 16, 2, base=2)
     res = M._test_merge(n, resplit=True, exact_split_limit=4)
     assert res["n_groups"] >= 2                               # runs, terminates
+
+
+# Exhaustive CHAID multipliers as IBM SPSS computes them, measured for
+# c = 2..12 in SPSS 27 and 32 by the openCHAID R package (0.2.0,
+# bonferroni_multiplier(method = "exhaustive")).
+SPSS_EXHAUSTIVE = {"nominal": lambda c: c * (c * c - 1) // 6,
+                   "ordinal": lambda c: c * (c - 1) // 2,
+                   "floating": lambda c: c * (c - 1) // 2}
+
+
+@pytest.mark.parametrize("kind", ["nominal", "ordinal", "floating"])
+def test_exhaustive_multiplier_matches_spss(kind):
+    import math
+    import reference as R
+    ctx = {"predictor": "nominal" if kind == "nominal" else "ordinal",
+           "missing": 0 if kind == "floating" else None, "method": "exhaustive"}
+    for c in range(2, 13):
+        for r in range(1, c):
+            assert math.exp(R.log_bonferroni(ctx, c, r)) == pytest.approx(SPSS_EXHAUSTIVE[kind](c))
+        assert R.log_bonferroni(ctx, c, c) == 0.0        # nothing merged
+    assert SPSS_EXHAUSTIVE["nominal"](5) == 20           # openCHAID's documented example
