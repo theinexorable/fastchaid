@@ -18,20 +18,21 @@ method and, where relevant, number of trees.
   directly; scikit-learn's models use one-hot encoding, except
   HistGradientBoosting (native categorical support).
 - **Machine:** Linux, 2 cores, Python 3.13, fastchaid 0.1.0,
-  scikit-learn 1.10; 16 December 2026.
+  scikit-learn 1.10; 16 December 2026, with the corrected Exhaustive CHAID
+  Bonferroni multipliers (pull request #17).
 
 | Model | Fit (s) | Train AUC | Test AUC | Gap |
 |---|---|---|---|---|
-| fastchaid bagging, 100 trees (variant A) | 4.03 | 0.939 | **0.910** | 0.028 |
-| fastchaid bagging, 100 trees (variant B) | 4.84 | 0.937 | 0.907 | 0.030 |
-| fastchaid boosting (variant A) | 4.10 | 0.987 | 0.888 | 0.098 |
-| fastchaid boosting (variant B) | 0.66 | 0.907 | 0.885 | 0.022 |
-| fastchaid bagging | 0.39 | 0.836 | 0.833 | 0.003 |
-| scikit-learn HistGradientBoosting | 0.43 | 0.945 | **0.928** | 0.017 |
-| scikit-learn Stacking | 70.58 | 0.950 | 0.928 | 0.022 |
-| scikit-learn GradientBoosting | 4.18 | 0.924 | 0.920 | 0.004 |
-| scikit-learn Voting | 15.21 | 1.000 | 0.909 | 0.091 |
-| scikit-learn Bagging, 100 trees | 51.92 | 1.000 | 0.904 | 0.096 |
-| scikit-learn RandomForest | 12.91 | 1.000 | 0.902 | 0.098 |
+| fastchaid bagging, 100 trees (variant A) | 3.23 | 0.939 | **0.910** | 0.028 |
+| fastchaid bagging, 100 trees (variant B) | 3.97 | 0.937 | 0.907 | 0.030 |
+| fastchaid boosting (variant A) | 3.14 | 0.983 | 0.887 | 0.096 |
+| fastchaid boosting (variant B) | 0.51 | 0.907 | 0.885 | 0.022 |
+| fastchaid bagging | 0.32 | 0.836 | 0.833 | 0.003 |
+| scikit-learn HistGradientBoosting | 0.42 | 0.945 | **0.928** | 0.017 |
+| scikit-learn Stacking | 58.95 | 0.950 | 0.928 | 0.022 |
+| scikit-learn GradientBoosting | 3.34 | 0.924 | 0.920 | 0.004 |
+| scikit-learn Voting | 12.74 | 1.000 | 0.909 | 0.091 |
+| scikit-learn Bagging, 100 trees | 42.62 | 1.000 | 0.904 | 0.096 |
+| scikit-learn RandomForest | 10.81 | 1.000 | 0.902 | 0.098 |
 
 fastchaid models first, then scikit-learn's, each ranked by test AUC.
