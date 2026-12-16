@@ -60,12 +60,16 @@ addopts = ["--import-mode=importlib", "-ra"]
 markers = ["benchmark: speed measurements; skipped unless pytest is run with --benchmark"]
 xfail_strict = true
 
-# Release wheels (design record, section 13.2): Windows x64 natively, Linux
-# x64 and ARM (manylinux) through Docker; CPython 3.12-3.14 and the
-# free-threaded 3.14t with cibuildwheel 4; the 3.13t wheel needs cibuildwheel
-# 3.x (4.x dropped it): pip install "cibuildwheel<4", then
-#   CIBW_ENABLE=cpython-freethreading cibuildwheel --only cp313t-win_amd64
-# Each wheel is installed and tested once built.
+# Release wheels (design record, section 13.3), built by
+# .github/workflows/release.yml on GitHub's native runners: Windows x64, Linux
+# x64 and ARM (manylinux); CPython 3.12-3.14 and the free-threaded 3.14t with
+# cibuildwheel 4, each wheel installed and tested once built. The 3.13t wheels
+# need cibuildwheel 3.x (4.x dropped them) and are built without their test
+# run (no scipy wheels for 3.13t). Locally on Windows (cmd):
+#   pip install "cibuildwheel<4"
+#   set CIBW_ENABLE=cpython-freethreading
+#   set CIBW_TEST_SKIP=cp313t-*
+#   cibuildwheel --only cp313t-win_amd64
 [tool.cibuildwheel]
 build = "cp312-* cp313-* cp314-* cp314t-*"
 skip = "*-musllinux_* *-win32 *_i686"
