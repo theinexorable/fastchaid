@@ -212,23 +212,24 @@ A **per-branch switch** chooses between the thread pool and in-thread execution.
 
 ## 9. File structure: in progress (decided with the project owner, question by question)
 
-### 9.1 Repository layout: Agreed ("src" layout)
+### 9.1 Repository layout: Agreed (flat layout since 16 Dec 2026; "src" layout before)
 ```
-CHAID/                  repository root
+fastchaid/              repository root
   pyproject.toml        package metadata + build system (section 9.6)
   meson.build           top-level build description (section 9.6)
   zensical.toml         documentation site settings (section 9.5)
-  src/fastchaid/        the package
+  fastchaid/            the package
   tests/                tests and benchmarks (section 9.4)
   docs/                 documentation sources (section 9.5)
 ```
-- Reason: recommended by the Python packaging guide for compiled packages. Tests always run against the installed, compiled package, never by accident against the uncompiled source folder.
-- Development workflow: install once in editable mode (`pip install -e . --no-build-isolation`, section 9.6). Edits to Python files take effect immediately, and changed Cython files are recompiled automatically on the next `import fastchaid`.
-- Rejected: flat layout (`CHAID/fastchaid/`). Simpler, but Python can pick up the source folder instead of the installed package, which gives confusing import errors when the compiled part isn't built there.
+- **Changed by the owner on 16 Dec 2026** from the "src" layout (`src/fastchaid/`) to this flat layout. The import name is `import fastchaid` in both layouts.
+- Development workflow: install once in editable mode (`pip install -e . --no-build-isolation`, section 9.6). Edits to Python files take effect immediately, changed Cython files are recompiled automatically on the next `import fastchaid`, and imports work from any folder, including the repository root (meson-python's import hook comes before the folder on `sys.path`).
+- **Known consequence:** with a normal (non-editable) install, Python started inside the repository root finds the uncompiled `fastchaid/` folder first and fails with an ImportError for `fastchaid._native`. Run such code from another folder. The release builds are not affected: cibuildwheel tests the wheels from a temporary folder holding only `tests/`, `docs/` and `pyproject.toml`.
+- Before 16 Dec 2026 the "src" layout was used, chosen because tests then always run against the installed, compiled package.
 
 ### 9.2 Package modules: Agreed (split by responsibility, with a public `ensemble` subpackage)
 ```
-src/fastchaid/
+fastchaid/
   __init__.py       public API: CHAIDClassifier, CHAIDRegressor (single trees),
                     __version__. Does not import the ensemble subpackage.
   ensemble/         public subpackage: from fastchaid.ensemble import ...
@@ -284,7 +285,7 @@ Reason: each module has one job, and the one-way imports prevent the tangle of t
 
 ### 9.3 Compiled code: Agreed (several Cython modules, ensemble-ready)
 ```
-src/fastchaid/_native/
+fastchaid/_native/
   __init__.py
   _distributions.h    plain C: log-space chi-square and F p-values,
                       log-binomials, Stirling numbers
@@ -422,11 +423,11 @@ CHAID/
                                       [project]: name, version, Python >= 3.12,
                                       dependencies = ["numpy"], optional extras
   meson.build                         project, compilers, Python + numpy + Cython
-                                      setup; subdir('src/fastchaid')
-  src/fastchaid/meson.build           installs the Python files; subdir('_native')
-  src/fastchaid/_native/meson.build   one extension_module() per .pyx
+                                      setup; subdir('fastchaid')
+  fastchaid/meson.build               installs the Python files; subdir('_native')
+  fastchaid/_native/meson.build   one extension_module() per .pyx
 ```
-- **Development:** `pip install -e . --no-build-isolation` once (Meson, Ninja, Cython and numpy installed in the development environment). Afterwards, changed `.pyx`, `.pxd` and `.h` files are **recompiled automatically on the next `import fastchaid`** (only what changed). This replaces the manual rebuild the src layout would otherwise need (section 9.1).
+- **Development:** `pip install -e . --no-build-isolation` once (Meson, Ninja, Cython and numpy installed in the development environment). Afterwards, changed `.pyx`, `.pxd` and `.h` files are **recompiled automatically on the next `import fastchaid`** (only what changed). (section 9.1).
 - **Reasons:**
   - Same toolchain as numpy / scipy / scikit-learn, so their build files are a working reference for Cython + numpy + all three platforms.
   - Automatic, incremental rebuilds in editable installs.
