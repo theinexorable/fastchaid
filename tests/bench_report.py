@@ -75,7 +75,8 @@ def report(rows):
                 ["Model", "Seconds"],
                 [["fastchaid tree (with encoding)", fmt(r["fastchaid_tree_s"], 4)],
                  ["fastchaid tree (routing only)", fmt(r["fastchaid_tree_routing_only_s"], 4)],
-                 ["fastchaid random forest, 100 trees", fmt(r["fastchaid_forest100_s"], 4)],
+                 ["fastchaid bagging 100 (max_features=sqrt, feature_scope=node)",
+                  fmt(r["fastchaid_bagging_sqrt_node100_s"], 4)],
                  ["sklearn tree", fmt(r["sklearn_tree_s"], 4)],
                  ["sklearn random forest, 100 trees", fmt(r["sklearn_forest100_s"], 4)]]))
     imp = [r for r in rows if r["benchmark"] == "importance"]

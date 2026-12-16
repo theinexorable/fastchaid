@@ -3,7 +3,7 @@
 Fast CHAID decision trees and CHAID ensembles for Python, with a scikit-learn compatible API.
 
 - **Algorithms:** CHAID following Kass (1980), with an IBM SPSS Modeler compatibility switch, and Exhaustive CHAID (Biggs, de Ville & Suen, 1991); nominal, ordinal and continuous targets; case and frequency weights.
-- **Ensembles:** bagging (including random subspace ensembles and random forests) and boosting (AdaBoost / SAMME).
+- **Ensembles:** bagging, optionally with a random predictor subset drawn once per tree (random subspace) or at every split, and boosting (AdaBoost / SAMME).
 - **Predictor importance:** chi-square importance (`feature_importances_`) and an exact variance-based importance (`predictor_importance`).
 - **Speed:** compiled Cython core and multi-threading with the standard library; numpy is the only required dependency (pandas and scikit-learn are supported when installed).
 - **Python:** 3.12 and newer, including free-threaded builds.
@@ -25,9 +25,9 @@ import fastchaid.ensemble as fce
 
 tree = fastchaid.CHAIDClassifier().fit(X, y)          # SPSS default limits
 print(tree.to_text())
-forest = fce.CHAIDClassifier(max_features="sqrt", feature_scope="node",
+bagged = fce.CHAIDClassifier(max_features="sqrt", feature_scope="node",
                              combining_rule="highest_mean_probability").fit(X, y)
-forest.predict_proba(X_new)
+bagged.predict_proba(X_new)
 ```
 
 ## Documentation

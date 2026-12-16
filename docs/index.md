@@ -8,8 +8,8 @@ compatible API.
 - **Targets:** nominal, ordinal (Goodman's row-effects model) and continuous
   (ANOVA F tests); frequency and case weights; missing values handled as
   CHAID does (the floating category).
-- **Ensembles:** bagging, random subspace ensembles, random forests,
-  AdaBoost and SAMME, with the SPSS combining rules and model measures.
+- **Ensembles:** bagging (optionally with random predictor subsets per tree,
+  i.e. random subspace, or per split), AdaBoost and SAMME, with the SPSS combining rules and model measures.
 - **Importance:** chi-square importance (CSI) and an exact variance-based
   importance, both computed during `fit`.
 - **Speed:** a compiled core and threads from the standard library; numpy is

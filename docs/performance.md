@@ -34,7 +34,7 @@ Measured on: Linux x86_64, 2 cores, Python 3.13.18, fastchaid 0.1.0.
 | 5,000 | fastchaid bagging 10 | 0.153 | 0.162 | 0.6396 | 1.6258 | 0.0766 |  |
 | 5,000 | fastchaid boosting 10 | 0.205 | 0.142 | 0.7253 | 0.3609 | 0.1044 |  |
 | 5,000 | fastchaid bagging 10, highest mean probability | 0.185 | 0.131 | 0.7708 | 0.2525 | 0.0699 |  |
-| 5,000 | fastchaid random forest 100 (sqrt, node) | 0.809 | 0.484 | 0.7921 | 0.2498 | 0.0697 |  |
+| 5,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node, highest mean probability) | 0.809 | 0.484 | 0.7921 | 0.2498 | 0.0697 |  |
 | 5,000 | fastchaid bagging 100 | 1.495 | 0.522 | 0.7799 | 0.2490 | 0.0693 |  |
 | 5,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.069 | 0.011 | 0.7427 | 0.2597 | 0.0717 | 16 |
 | 5,000 | sklearn tree, fully grown | 0.073 | 0.018 | 0.5916 | 3.9092 | 0.1415 | 423 |
@@ -46,7 +46,7 @@ Measured on: Linux x86_64, 2 cores, Python 3.13.18, fastchaid 0.1.0.
 | 50,000 | fastchaid bagging 10 | 0.767 | 0.170 | 0.6278 | 1.7366 | 0.0769 |  |
 | 50,000 | fastchaid boosting 10 | 0.675 | 0.153 | 0.7595 | 0.3423 | 0.0948 |  |
 | 50,000 | fastchaid bagging 10, highest mean probability | 0.699 | 0.100 | 0.7875 | 0.2450 | 0.0680 |  |
-| 50,000 | fastchaid random forest 100 (sqrt, node) | 3.291 | 0.563 | 0.7981 | 0.2437 | 0.0681 |  |
+| 50,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node, highest mean probability) | 3.291 | 0.563 | 0.7981 | 0.2437 | 0.0681 |  |
 | 50,000 | fastchaid bagging 100 | 5.721 | 0.471 | 0.7926 | 0.2432 | 0.0677 |  |
 | 50,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.211 | 0.013 | 0.7713 | 0.2464 | 0.0678 | 28 |
 | 50,000 | sklearn tree, fully grown | 0.785 | 0.024 | 0.5851 | 3.8286 | 0.1386 | 4272 |
@@ -58,7 +58,7 @@ Measured on: Linux x86_64, 2 cores, Python 3.13.18, fastchaid 0.1.0.
 | 400,000 | fastchaid bagging 10 | 3.874 | 0.150 | 0.5876 | 1.9944 | 0.0795 |  |
 | 400,000 | fastchaid boosting 10 | 4.234 | 0.174 | 0.7733 | 0.3217 | 0.0885 |  |
 | 400,000 | fastchaid bagging 10, highest mean probability | 3.499 | 0.113 | 0.7945 | 0.2424 | 0.0676 |  |
-| 400,000 | fastchaid random forest 100 (sqrt, node) | 25.998 | 0.487 | 0.8005 | 0.2417 | 0.0675 |  |
+| 400,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node, highest mean probability) | 25.998 | 0.487 | 0.8005 | 0.2417 | 0.0675 |  |
 | 400,000 | sklearn tree (depth 5, split 100, leaf 50) | 2.116 | 0.023 | 0.7731 | 0.2461 | 0.0677 | 32 |
 | 400,000 | sklearn tree, fully grown | 8.877 | 0.053 | 0.5884 | 3.8857 | 0.1406 | 33850 |
 | 400,000 | sklearn HistGradientBoosting | 3.803 | 0.288 | 0.8088 | 0.2337 | 0.0648 |  |
@@ -73,7 +73,7 @@ Measured on: Linux x86_64, 2 cores, Python 3.13.18, fastchaid 0.1.0.
 | 5,000 | fastchaid Exhaustive CHAID tree | 0.058 | 0.069 | 0.5798 | 0.9101 | 0.6923 | 63 |
 | 5,000 | fastchaid bagging 10 | 0.274 | 0.117 | 0.6461 | 0.8352 | 0.6329 |  |
 | 5,000 | fastchaid boosting 10 | 0.568 | 0.123 | 0.7023 | 0.7661 | 0.5992 |  |
-| 5,000 | fastchaid random forest 100 (sqrt, node) | 1.303 | 0.433 | 0.6375 | 0.8453 | 0.6402 |  |
+| 5,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 1.303 | 0.433 | 0.6375 | 0.8453 | 0.6402 |  |
 | 5,000 | fastchaid bagging 100 | 2.192 | 0.393 | 0.6543 | 0.8255 | 0.6259 |  |
 | 5,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.028 | 0.021 | 0.6328 | 0.8508 | 0.6673 | 20 |
 | 5,000 | sklearn tree, fully grown | 0.071 | 0.026 | 0.5147 | 0.9781 | 0.7780 | 4999 |
@@ -84,7 +84,7 @@ Measured on: Linux x86_64, 2 cores, Python 3.13.18, fastchaid 0.1.0.
 | 50,000 | fastchaid Exhaustive CHAID tree | 0.418 | 0.060 | 0.6824 | 0.7913 | 0.6116 | 436 |
 | 50,000 | fastchaid bagging 10 | 1.972 | 0.098 | 0.7178 | 0.7458 | 0.5798 |  |
 | 50,000 | fastchaid boosting 10 | 5.586 | 0.139 | 0.7400 | 0.7159 | 0.5630 |  |
-| 50,000 | fastchaid random forest 100 (sqrt, node) | 6.182 | 0.435 | 0.7085 | 0.7580 | 0.5841 |  |
+| 50,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 6.182 | 0.435 | 0.7085 | 0.7580 | 0.5841 |  |
 | 50,000 | fastchaid bagging 100 | 16.782 | 0.403 | 0.7222 | 0.7400 | 0.5750 |  |
 | 50,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.237 | 0.015 | 0.6475 | 0.8336 | 0.6574 | 31 |
 | 50,000 | sklearn tree, fully grown | 0.757 | 0.041 | 0.5614 | 0.9298 | 0.7401 | 49993 |
@@ -95,7 +95,7 @@ Measured on: Linux x86_64, 2 cores, Python 3.13.18, fastchaid 0.1.0.
 | 400,000 | fastchaid Exhaustive CHAID tree | 1.082 | 0.063 | 0.6832 | 0.7903 | 0.6145 | 744 |
 | 400,000 | fastchaid bagging 10 | 5.941 | 0.098 | 0.6912 | 0.7802 | 0.6070 |  |
 | 400,000 | fastchaid boosting 10 | 26.622 | 0.117 | 0.7349 | 0.7229 | 0.5691 |  |
-| 400,000 | fastchaid random forest 100 (sqrt, node) | 26.042 | 0.350 | 0.7054 | 0.7621 | 0.5884 |  |
+| 400,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 26.042 | 0.350 | 0.7054 | 0.7621 | 0.5884 |  |
 | 400,000 | sklearn tree (depth 5, split 100, leaf 50) | 1.640 | 0.012 | 0.6532 | 0.8268 | 0.6529 | 32 |
 | 400,000 | sklearn tree, fully grown | 7.986 | 0.096 | 0.5835 | 0.9061 | 0.7222 | 399934 |
 | 400,000 | sklearn HistGradientBoosting | 3.307 | 0.365 | 0.8178 | 0.5993 | 0.4780 |  |
@@ -109,7 +109,7 @@ Measured on: Linux x86_64, 2 cores, Python 3.13.18, fastchaid 0.1.0.
 | 5,000 | fastchaid Exhaustive CHAID tree | 0.029 | 0.061 | 0.9860 | 3.0219 | 13 |
 | 5,000 | fastchaid bagging 10 | 0.266 | 0.110 | 0.9858 | 3.0361 |  |
 | 5,000 | fastchaid boosting 10 | 0.594 | 0.134 | 0.9857 | 3.0452 |  |
-| 5,000 | fastchaid random forest 100 (sqrt, node) | 0.734 | 0.356 | 0.9793 | 3.6669 |  |
+| 5,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 0.734 | 0.356 | 0.9793 | 3.6669 |  |
 | 5,000 | fastchaid bagging 100 | 2.572 | 0.402 | 0.9859 | 3.0260 |  |
 | 5,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.021 | 0.013 | 0.9856 | 3.0618 | 27 |
 | 5,000 | sklearn tree, fully grown | 0.064 | 0.025 | 0.9713 | 4.3226 | 4823 |
@@ -120,7 +120,7 @@ Measured on: Linux x86_64, 2 cores, Python 3.13.18, fastchaid 0.1.0.
 | 50,000 | fastchaid Exhaustive CHAID tree | 0.105 | 0.063 | 0.9860 | 3.0132 | 23 |
 | 50,000 | fastchaid bagging 10 | 1.104 | 0.096 | 0.9860 | 3.0183 |  |
 | 50,000 | fastchaid boosting 10 | 3.977 | 0.120 | 0.9859 | 3.0289 |  |
-| 50,000 | fastchaid random forest 100 (sqrt, node) | 2.591 | 0.390 | 0.9800 | 3.6038 |  |
+| 50,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 2.591 | 0.390 | 0.9800 | 3.6038 |  |
 | 50,000 | fastchaid bagging 100 | 10.460 | 0.389 | 0.9860 | 3.0134 |  |
 | 50,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.246 | 0.020 | 0.9860 | 3.0168 | 31 |
 | 50,000 | sklearn tree, fully grown | 1.081 | 0.052 | 0.9708 | 4.3571 | 48177 |
@@ -131,7 +131,7 @@ Measured on: Linux x86_64, 2 cores, Python 3.13.18, fastchaid 0.1.0.
 | 400,000 | fastchaid Exhaustive CHAID tree | 0.714 | 0.075 | 0.9861 | 3.0088 | 27 |
 | 400,000 | fastchaid bagging 10 | 5.786 | 0.090 | 0.9861 | 3.0109 |  |
 | 400,000 | fastchaid boosting 10 | 23.265 | 0.128 | 0.9861 | 3.0110 |  |
-| 400,000 | fastchaid random forest 100 (sqrt, node) | 15.814 | 0.472 | 0.9838 | 3.2493 |  |
+| 400,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 15.814 | 0.472 | 0.9838 | 3.2493 |  |
 | 400,000 | sklearn tree (depth 5, split 100, leaf 50) | 1.552 | 0.026 | 0.9860 | 3.0130 | 31 |
 | 400,000 | sklearn tree, fully grown | 11.715 | 0.102 | 0.9708 | 4.3617 | 385666 |
 | 400,000 | sklearn HistGradientBoosting | 2.058 | 0.189 | 0.9862 | 2.9980 |  |
@@ -163,8 +163,8 @@ Measured on: Linux x86_64, 2 cores, Python 3.13.18, fastchaid 0.1.0.
 |---|---|---|---|---|
 | bagging | 10 | 100,000 | 1 | 1.793 |
 | bagging | 10 | 100,000 | 2 | 1.171 |
-| forest | 100 | 100,000 | 1 | 9.589 |
-| forest | 100 | 100,000 | 2 | 6.380 |
+| bagging, max_features=sqrt, feature_scope=node | 100 | 100,000 | 1 | 9.589 |
+| bagging, max_features=sqrt, feature_scope=node | 100 | 100,000 | 2 | 6.380 |
 | boosting | 10 | 100,000 | 1 | 1.664 |
 | boosting | 10 | 100,000 | 2 | 1.240 |
 
@@ -174,7 +174,7 @@ Measured on: Linux x86_64, 2 cores, Python 3.13.18, fastchaid 0.1.0.
 |---|---|
 | fastchaid tree (with encoding) | 0.0690 |
 | fastchaid tree (routing only) | 0.0050 |
-| fastchaid random forest, 100 trees | 0.9541 |
+| fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 0.9541 |
 | sklearn tree | 0.0119 |
 | sklearn random forest, 100 trees | 1.1988 |
 

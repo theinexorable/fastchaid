@@ -10,7 +10,7 @@ pytestmark = pytest.mark.benchmark
 
 @pytest.mark.parametrize("kw", [dict(), dict(n_estimators=100, max_features="sqrt",
                                              feature_scope="node"),
-                                dict(ensemble="boosting")], ids=["bagging", "forest", "boosting"])
+                                dict(ensemble="boosting")], ids=["bagging", "bagging-sqrt-node", "boosting"])
 def test_ensemble_speed(loans, kw):
     import bench_data
     import fastchaid.ensemble as fce
@@ -24,7 +24,8 @@ def test_ensemble_speed(loans, kw):
         t, m = best_time(lambda: fce.CHAIDClassifier(n_jobs=jobs, predictor_types=types, **kw)
                          .fit(X, y), 1)
         kind = ("boosting" if kw.get("ensemble") else
-                "forest" if kw.get("max_features") else "bagging")
+                "bagging, max_features=sqrt, feature_scope=node" if kw.get("max_features")
+                else "bagging")
         record(benchmark="ensemble", kind=kind, n=n,
                trees=len(m.trees_), n_jobs=jobs, fit_s=round(t, 3))
         if first is None:

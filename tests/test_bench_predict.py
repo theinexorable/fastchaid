@@ -27,14 +27,14 @@ def test_predict_speed(loans):
     t_route, _ = best_time(lambda: tree.tree_.proba[
         __import__("fastchaid._dispatch", fromlist=["x"]).apply(tree.tree_, codes,
                                                                tree.encoder_.arrays()[0])])
-    forest = fce.CHAIDClassifier(n_estimators=100, max_features="sqrt", feature_scope="node",
+    bagged = fce.CHAIDClassifier(n_estimators=100, max_features="sqrt", feature_scope="node",
                                  predictor_types=types).fit(Xtr, ytr)
-    t2, _ = best_time(lambda: forest.predict_proba(Xte), 1)
+    t2, _ = best_time(lambda: bagged.predict_proba(Xte), 1)
     dt = DecisionTreeClassifier(max_depth=5, min_samples_leaf=50).fit(num(Xtr), ytr)
     t3, _ = best_time(lambda: dt.predict_proba(num(Xte)))
     rf = RandomForestClassifier(n_estimators=100, n_jobs=-1).fit(num(Xtr), ytr)
     t4, _ = best_time(lambda: rf.predict_proba(num(Xte)), 1)
     record(benchmark="predict", rows=100_000, fastchaid_tree_s=round(t1, 4),
            fastchaid_tree_routing_only_s=round(t_route, 4),
-           fastchaid_forest100_s=round(t2, 4), sklearn_tree_s=round(t3, 4),
+           fastchaid_bagging_sqrt_node100_s=round(t2, 4), sklearn_tree_s=round(t3, 4),
            sklearn_forest100_s=round(t4, 4))

@@ -7,7 +7,7 @@ Status key: **Agreed** = confirmed by the project owner · **Proposed** = sugges
 ---
 
 ## 1. Purpose: Agreed
-A **reusable library**: an installable, documented Python package for use in other projects. It provides single CHAID trees and, from the first version, ensembles of CHAID trees: bagging (including random forests) and boosting (section 10).
+A **reusable library**: an installable, documented Python package for use in other projects. It provides single CHAID trees and, from the first version, ensembles of CHAID trees: bagging (with optional random predictor subsets) and boosting (section 10).
 
 ## 1a. Name: Agreed
 - **Distribution and import name: `fastchaid`** (`pip install fastchaid`, `import fastchaid`). The name signals the compiled backend.
@@ -26,7 +26,7 @@ The **full SPSS-style family**:
 - Exhaustive CHAID (Biggs, de Ville & Suen, 1991).
 - Nominal, ordinal (Goodman row effects) and continuous (ANOVA F) targets.
 - Case and frequency weights, and binning of continuous predictors (SPSS guide).
-- Ensembles of CHAID trees: bagging (with optional random predictor subsets, giving random subspace ensembles or random forests) and boosting (AdaBoost / SAMME), as in the SPSS guide's Ensembles chapter (section 10).
+- Ensembles of CHAID trees: bagging (with optional random predictor subsets, drawn once per tree, giving random subspace ensembles, or at every split) and boosting (AdaBoost / SAMME), as in the SPSS guide's Ensembles chapter (section 10).
 - Predictor importance (section 11): **chi-square importance (CSI)** as `feature_importances_` (alias `feature_importance`), and an **exact variance-based importance** as `predictor_importance` (no Monte Carlo sampling; section 11.2).
 
 Methods are "CHAID" and "Exhaustive CHAID". There is no separate "kass" method.
@@ -381,7 +381,8 @@ docs/
                          from the split tests (section 11.1)
     kass_vs_spss.md      the compatibility switch (section 3c) and the
                          SPSS default values (section 3b)
-    ensembles.md         bagging / random subspace / random forest, boosting,
+    ensembles.md         bagging, random predictor subsets (per tree:
+                         random subspace; per split), boosting,
                          combining rules, out-of-bag
     feature_importance.md  using and reading feature_importances_ for trees
                          and ensembles, comparison with scikit-learn's
@@ -439,9 +440,9 @@ CHAID/
 ## 10. Ensembles: Agreed (bagging + boosting, in the first version)
 Ensembles of CHAID trees are in the **first version**, following the "Ensembles Algorithms" chapter of the IBM SPSS Modeler Algorithms Guide, plus random predictor subsets. Exposed as `fastchaid.ensemble.CHAIDClassifier` / `CHAIDRegressor` (section 3a).
 
-### 10.1 Bagging (SPSS: "enhance model stability"), extended to random subspace / random forests
+### 10.1 Bagging (SPSS: "enhance model stability"), extended with random predictor subsets
 - **SPSS bagging:** M bootstrap replicates of the training data (sampled with replacement, same size as the original), each represented as **simulated frequency weights**; one CHAID tree per replicate; every tree sees all predictors.
-- **Extension:** an optional **random predictor subset** (`max_features`), drawn either once per tree (random subspace, Ho 1998; the default scope) or at every node (random forest, Breiman 2001; `feature_scope="node"`). With no subset, it is exactly SPSS bagging.
+- **Extension:** an optional **random predictor subset** (`max_features`), drawn either once per tree (random subspace, Ho 1998; the default scope) or at every node (as in Breiman 2001; `feature_scope="node"`). With no subset, it is exactly SPSS bagging.
 - **Out-of-bag rows:** rows with frequency weight 0 in a tree's replicate, available for out-of-bag scoring (`out_of_bag`).
 - **Parallelism:** trees are independent; one task per tree when there are enough trees (section 8).
 
@@ -471,7 +472,7 @@ Parameters of `fastchaid.ensemble.CHAIDClassifier` / `CHAIDRegressor`, in additi
 | 1 | `ensemble` / `ensemble_method` / `goal` (mutually exclusive) | `"bagging"` / `"boosting"`; `goal`: `"stability"` / `"accuracy"` | none set -> bagging | both |
 | 2 | `n_estimators` | integer >= 1, or `None` (automatic) | `None`: 10, or 100 with random subsets | both |
 | 3 | `max_features` | `None`, integer, fraction, `"sqrt"`, `"log2"` | `None` (SPSS bagging) | bagging |
-| 4 | `feature_scope` | `"tree"` (random subspace), `"node"` (random forest) | `"tree"` | bagging, when `max_features` is set |
+| 4 | `feature_scope` | `"tree"` (random subspace), `"node"` (new subset at every split) | `"tree"` | bagging, when `max_features` is set |
 | 5 | `combining_rule` | classifier: `"voting"`, `"highest_probability"`, `"highest_mean_probability"`; regressor: `"mean"`, `"median"` | `"voting"` / `"mean"` | bagging |
 | 6 | `out_of_bag` | `False`, `True`, or a scoring function | `False` | bagging |
 | 7 | `random_state` (alias `seed`) | integer, `None` (fresh randomness), numpy random generator | `666` | both |
@@ -481,7 +482,7 @@ Parameters of `fastchaid.ensemble.CHAIDClassifier` / `CHAIDRegressor`, in additi
   - `ensemble="bagging" | "boosting"`: the main name;
   - `ensemble_method="bagging" | "boosting"`: alias;
   - `goal="stability" | "accuracy"`: SPSS's wording (stability = bagging, accuracy = boosting).
-- **Default: none set -> bagging.** Reasons: its trees are independent, so it benefits most from the thread pool; with random subsets it becomes a random subspace ensemble or random forest; it is robust without tuning (boosting is sequential and more sensitive to noisy targets).
+- **Default: none set -> bagging.** Reasons: its trees are independent, so it benefits most from the thread pool; with random subsets it becomes a random subspace ensemble (one subset per tree) or draws a new subset at every split; it is robust without tuning (boosting is sequential and more sensitive to noisy targets).
 - Each is stored as its own constructor parameter (default `None`), so `get_params`, `clone` and grid search keep working. `fit` checks that at most one is set (scikit-learn's rules forbid validation in constructors) and raises a clear error otherwise. The resolved choice is recorded on the fitted model (e.g. `ensemble_`).
 - `method` stays the tree algorithm (`"chaid"` / `"exhaustive"`) in all estimators, so it cannot be an alias here; `ensemble_method` takes that role.
 - For reference: SPSS's CHAID node scripting property for this is `objective = "Standard" | "Boosting" | "Bagging" | "psm"`.
@@ -496,14 +497,14 @@ Parameters of `fastchaid.ensemble.CHAIDClassifier` / `CHAIDRegressor`, in additi
 **3. Random predictor subsets: Agreed**
 - **Name: `max_features`** (scikit-learn's name, same values as its random forest).
 - **Values:** `None` = all predictors (SPSS bagging); integer = exactly that many; fraction (e.g. `0.3`) = that share; `"sqrt"` = sqrt(number of predictors); `"log2"` = log2(number of predictors).
-- **Default: `None` (SPSS bagging).** Random subsets are opt-in. Note: with the default scope (option 4), `max_features="sqrt"` alone gives a random subspace ensemble; a classic random forest needs `max_features="sqrt", feature_scope="node"`.
+- **Default: `None` (SPSS bagging).** Random subsets are opt-in. Note: with the default scope (option 4), `max_features="sqrt"` alone gives a random subspace ensemble; a new subset at every split needs `max_features="sqrt", feature_scope="node"`.
 - **Bagging only**, as in SPSS; with boosting the option is rejected.
 - The Bonferroni adjustment counts only the predictors actually considered at a split, so the significance tests stay correct.
 
 **4. Scope of the random subset: Agreed**
 - **Name: `feature_scope`**, values `"tree"` | `"node"`.
 - `"tree"` (random subspace, Ho 1998): each tree draws its predictor set once and uses it throughout; every tree is an ordinary, readable CHAID tree on fewer predictors; less variety between trees.
-- `"node"` (random forest, Breiman 2001): a fresh random set at every split; most variety, usually most accurate; individual trees are harder to read.
+- `"node"` (as in Breiman 2001): a fresh random set at every split; most variety, usually most accurate; individual trees are harder to read.
 - **Default: `"tree"`** (keeps each tree individually interpretable).
 - Only meaningful when `max_features` is set (otherwise rejected if changed from the default); bagging only.
 
@@ -716,14 +717,14 @@ All sensible models reach R² ≈ 0.986, RMSE ≈ 3.0, MAE ≈ 2.4, which is the
 1. **Fit quality.** Single CHAID trees match or beat scikit-learn's tree with the same limits (AUC 0.788 vs 0.773 at 400k; equal at 50k); Exhaustive CHAID is the best single tree on small data. CHAID bagging beats scikit-learn's random forest in AUC at every size and gives much better probabilities (log loss about 0.24-0.25 vs 0.27-0.30). Gradient boosting is the most accurate model from 50k rows up; fastchaid's boosting (section 10.2) should be compared against it.
 2. **Threads did not help the prototype** (`n_jobs=2`: slower at 50k, 0.33 s vs 0.28 s; 16% faster at 400k), because Python drives the tree node by node. This confirms the compiled tree grower and adaptive dispatch (sections 5, 8). **Target:** near-linear speed-up with cores on large fits.
 3. **Prediction is the prototype's bottleneck:** about 0.12 s per tree per 100,000 rows regardless of tree size (Python routing), vs 0.01 s for scikit-learn; 100 bagged trees took 12 s to predict. **Target:** compiled prediction (`_native/_predict.pyx`) at scikit-learn's speed or better.
-4. **Ensembles ran one tree after another** and still fitted about 3x faster than the random forest at 400k (13 s vs 43 s on 2 cores). **Target:** one task per tree (section 8) on top of that.
+4. **Ensembles ran one tree after another** and still fitted about 3x faster than scikit-learn's random forest at 400k (13 s vs 43 s on 2 cores). **Target:** one task per tree (section 8) on top of that.
 5. **Tree size:** with multi-way splits, a depth-5 CHAID tree had 545 leaves vs 32 for scikit-learn's binary tree; depth alone does not keep CHAID trees small (relevant to the documentation and the default limits).
 6. **Re-run on fastchaid** with the same data, split and models, plus a harder regression target and a machine with more cores.
 
 ### 12.6 Re-run on fastchaid (build step 11, 15 Dec 2026)
 Same machine class (cloud workspace, 2 cores, Linux, Python 3.13.18), same data, split and limits; the harder regression target `risk_score` (the default model's linear predictor plus noise, from its own random stream) was added to the generator (`tests/bench_data.py`). Full tables: `docs/performance.md` (generated by `tests/bench_report.py` from `pytest --benchmark` results).
 - **Single trees, fit:** 400k rows, classification: 0.81 s (2 threads) vs 1.37 s for the prototype and 2.1 s for scikit-learn's tree with the same limits; same AUC as the prototype (0.788 vs scikit-learn 0.773). Regression (`risk_score`, 400k): R² 0.679 vs 0.653 for scikit-learn's tree.
-- **Bagging and random forests (probabilities averaged):** 400k rows, 10 trees: 3.5 s (prototype 13 s), AUC 0.795; 100-tree random forest (`max_features="sqrt", feature_scope="node"`): 26 s vs 54 s for scikit-learn's forest, AUC 0.801 vs 0.785, log loss 0.242 vs 0.273. HistGradientBoosting stays the most accurate (AUC 0.809).
+- **Bagging (probabilities averaged):** 400k rows, 10 trees: 3.5 s (prototype 13 s), AUC 0.795; 100 trees with `max_features="sqrt", feature_scope="node"`: 26 s vs 54 s for scikit-learn's random forest (100 trees), AUC 0.801 vs 0.785, log loss 0.242 vs 0.273. HistGradientBoosting stays the most accurate (AUC 0.809).
 - **Prediction:** routing 100,000 rows through a tree takes 0.005 s (scikit-learn's tree: 0.012 s including its input checks); with fastchaid's encoding of a pandas DataFrame it is 0.07 s, so the encoder now dominates prediction time (to optimise later).
 - **Speed-ups made in this step** (results unchanged): input checks no longer loop over categorical columns in Python; binning sorts once; the exact importance follows each re-routed row once for all codes of a predictor, branching at the splits on that predictor (`fc_jweights`), instead of once per code; bootstrap draws without weights are uniform. A 400k-row tree went from 2.4 s to 1.0 s (1 thread); 10-tree bagging from 9.7 s to 3.5 s.
 - **Dispatch thresholds (Linux, 2 cores):** about 0.6-0.9 billion row x predictor units per second and thread, pool start-up 0.3 ms, 13 µs per task; built-in values set to `fit=4,000,000`, `big_node=2,000,000`, `batch=250,000`. Windows values to be measured on the owner's machine.

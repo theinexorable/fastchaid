@@ -335,7 +335,7 @@ class CHAIDClassifier(_ClassifierMixin, _EnsembleBase):
         predictors, i.e. SPSS bagging).
     feature_scope : {"tree", "node"}, default="tree"
         Bagging with ``max_features``: one subset per tree (random subspace)
-        or a new subset at every node (random forest).
+        or a new subset at every node.
     combining_rule : str or None, default=None
         Bagging only. Classifier: "voting" (default), "highest_probability",
         "highest_mean_probability"; regressor: "mean" (default), "median".
@@ -511,7 +511,7 @@ class CHAIDRegressor(_RegressorMixin, _EnsembleBase):
         predictors, i.e. SPSS bagging).
     feature_scope : {"tree", "node"}, default="tree"
         Bagging with ``max_features``: one subset per tree (random subspace)
-        or a new subset at every node (random forest).
+        or a new subset at every node.
     combining_rule : str or None, default=None
         Bagging only. Classifier: "voting" (default), "highest_probability",
         "highest_mean_probability"; regressor: "mean" (default), "median".
