@@ -361,7 +361,7 @@ tests/
   - Faster builds for previewing while writing.
 - **Safeguards (Agreed):**
   1. The Zensical version is **pinned** in the docs-only dependencies, so an update cannot silently break the site; upgrades are deliberate.
-  2. The docs are **built with warnings treated as errors** as a step of the release checklist (section 13.4; no CI for now), so a broken API page or link stops the release.
+  2. The docs are **built with warnings treated as errors** as a step of the release checklist (section 13.4; the release workflow does not build the docs), so a broken API page or link stops the release.
 - **Fallback:** the same `docs/` pages build with MkDocs + Material (`mkdocs.yml`) if a Zensical gap blocks something; only the configuration file changes, not the Markdown or the docstrings.
 - Rejected: MkDocs + Material as the primary tool (maintenance mode, end of life announced); Sphinx (reST-first tooling, heavier configuration; the de facto standard in numpy / scikit-learn, but not preferred here); Markdown files without a site (no generated API reference or search; hand-written API pages drift from the code).
 
@@ -727,7 +727,7 @@ Same machine class (cloud workspace, 2 cores, Linux, Python 3.13.18), same data,
 - **Bagging (probabilities averaged):** 400k rows, 10 trees: 3.5 s (prototype 13 s), AUC 0.795; 100 trees with `max_features="sqrt", feature_scope="node"`: 26 s vs 54 s for scikit-learn's random forest (100 trees), AUC 0.801 vs 0.785, log loss 0.242 vs 0.273. HistGradientBoosting stays the most accurate (AUC 0.809).
 - **Prediction:** routing 100,000 rows through a tree takes 0.005 s (scikit-learn's tree: 0.012 s including its input checks); with fastchaid's encoding of a pandas DataFrame it is 0.07 s, so the encoder now dominates prediction time (to optimise later).
 - **Speed-ups made in this step** (results unchanged): input checks no longer loop over categorical columns in Python; binning sorts once; the exact importance follows each re-routed row once for all codes of a predictor, branching at the splits on that predictor (`fc_jweights`), instead of once per code; bootstrap draws without weights are uniform. A 400k-row tree went from 2.4 s to 1.0 s (1 thread); 10-tree bagging from 9.7 s to 3.5 s.
-- **Dispatch thresholds (Linux, 2 cores):** about 0.6-0.9 billion row x predictor units per second and thread, pool start-up 0.3 ms, 13 µs per task; built-in values set to `fit=4,000,000`, `big_node=2,000,000`, `batch=250,000`. Windows values to be measured on the owner's machine.
+- **Dispatch thresholds (Linux, 2 cores):** about 0.6-0.9 billion row x predictor units per second and thread, pool start-up 0.3 ms, 13 µs per task; built-in values set to `fit=4,000,000`, `big_node=2,000,000`, `batch=250,000`. **Windows** (owner's machine, 16 threads, measured 15 Dec 2026): about 1.1 billion units per second and thread, pool start-up 1.0 ms, 9 µs per task; built-in Windows values `fit=20,000,000`, `big_node=2,000,000`, `batch=200,000`. Every fit above 200,000 units (`INTERRUPTIBLE_WORK`) runs in a helper thread, so Ctrl+C stops it on Windows too.
 - **Decided by the owner (15 Dec 2026): the classifier's default stays `combining_rule="voting"` (majority voting), as in SPSS Modeler.** Checked in IBM's documentation: the modeling-nodes guide says ensemble predictions for categorical targets can be combined by voting, highest probability or highest mean probability, voting being the category with the highest probability most often across the base models; IBM's Modeler course material states that voting is the default for categorical targets. The benchmark finding stays documented: with a rare class, vote shares from `predict_proba` rank rows poorly (AUC 0.59-0.64 here, against 0.795 with `"highest_mean_probability"`), so the user guide recommends `"highest_mean_probability"` when probabilities matter, and the benchmarks use it for probability-based scores.
 - **Boosting, continuous target** is the slowest model (400k rows: 23-27 s for 10 rounds), because AdaBoost's weighted median is not linear, so the exact importance recomputes the combined prediction for every predictor code.
 - Threads: 2 cores give 1.2-1.3x on single trees (encoding and parts of the importance are sequential) and 1.5x on bagging; a machine with more cores is still needed for the near-linear target.
@@ -747,25 +747,31 @@ Same machine class (cloud workspace, 2 cores, Linux, Python 3.13.18), same data,
 - **Single source: `pyproject.toml`** (`version = "0.1.0"` under `[project]`). `fastchaid.__version__` reads it from the installed package metadata (`importlib.metadata.version("fastchaid")`); `meson.build` does not repeat it. A release is one commit that changes this line and adds the `changelog.md` section, then a git tag `v0.1.0` with the same number.
 - Rejected: starting at 1.0.0 (declares the API stable before anyone has used it); calendar versions (say when, not whether something breaks); version taken from the git tag (needs a git-based tool, odd versions for untagged builds).
 
-### 13.3 Continuous integration, wheels and publishing: Agreed (15 Dec 2026)
-- **Continuous integration: none for now.** Tests, docs and wheels are run on the owner's machine before each release (13.4).
-- **Prebuilt wheels: Windows x64; Linux x64 and Linux ARM** (manylinux and musllinux). **No macOS wheels for now:** macOS users install from the source archive, which needs a C compiler (Apple's command-line tools).
-- **Python builds:** CPython 3.12, 3.13, 3.14 (3.15 once final), plus the free-threaded 3.13t / 3.14t builds (section 1b).
-- **Wheel builder: cibuildwheel**, which builds each wheel and runs the tests against it.
-- **Publishing: local releases.** cibuildwheel runs on the owner's Windows machine: Windows wheels natively; Linux wheels through Docker (Linux ARM is emulated, so it is slow, possibly tens of minutes). Wheels and the source archive are uploaded with `twine`: TestPyPI first as a dry run, then PyPI. ("Publish on tag" was dropped: it needs CI.)
-- **Consequences (applied to the sections concerned):** macOS is source-only (section 4); the dispatch thresholds are measured on Windows and Linux, and macOS uses the Linux values (sections 8, 9.4); the docs safeguard becomes a checklist step (section 9.5).
-- Rejected for now: GitHub Actions (or GitLab CI) building and publishing on a pushed tag, including macOS wheels. Can be added later without changing anything else.
+### 13.3 Continuous integration, wheels and publishing: Agreed (15 Dec 2026; publishing changed by the owner on 16 Dec 2026)
+- **No test runs on push or pull requests.** Tests run on the owner's machine and inside the release workflow.
+- **Release workflow** (`.github/workflows/release.yml`, 16 Dec 2026):
+  - run by hand (Actions tab -> release -> Run workflow): builds and tests every wheel and the source archive, **publishes nothing**;
+  - pushing a version tag `vX.Y.Z`: builds and tests again, checks that the tag equals the version in `pyproject.toml`, then publishes to PyPI.
+- **Prebuilt wheels: Windows x64; Linux x64 and Linux ARM** (manylinux, built natively on GitHub's x64 and ARM runners; musllinux is skipped). **No macOS wheels:** macOS users install from the source archive, which needs a C compiler (Apple's command-line tools).
+- **Python builds:** CPython 3.12, 3.13, 3.14 and free-threaded 3.14t with cibuildwheel 4, which runs the test suite against each wheel; free-threaded 3.13t with cibuildwheel 3.x (cibuildwheel 4 dropped it), built without its test run because there are no scipy wheels for 3.13t. 3.15 once final (section 1b).
+- **Publishing: PyPI Trusted Publishing** (chosen by the owner, 16 Dec 2026): PyPI trusts the workflow itself, so no token is stored anywhere. PyPI's trusted-publisher settings: project `fastchaid`, owner `theinexorable`, repository `fastchaid`, workflow `release.yml`, environment `pypi`. PyPI then accepts uploads only from the workflow's `publish` job, which runs in the `pypi` environment.
+- **GitHub environment `pypi`:** on GitHub's Free plan, environments (and their required reviewers) can be configured only for public repositories. While the repository is private, the safeguard is the version tag, which only the owner can push. The owner plans to make the repository public before the first release; the environment then gets the owner as required reviewer ("Prevent self-review" off, as he is the only maintainer) and allows only `v*` tags.
+- **Owner's rule:** nothing is uploaded to PyPI or TestPyPI, tagged or released without his explicit approval.
+- **Consequences (applied to the sections concerned):** macOS is source-only (section 4); the dispatch thresholds are measured on Windows and Linux, and macOS uses the Linux values (sections 8, 9.4); the docs safeguard is a checklist step (section 9.5).
+- **Superseded (15 Dec 2026 plan):** local releases with `twine` from the owner's machine, Linux wheels through Docker, and a TestPyPI dry run.
 
-### 13.4 Release checklist: Agreed (15 Dec 2026)
-1. Update `version` in `pyproject.toml` and add the release's section to `docs/changelog.md`.
+### 13.4 Release checklist: Proposed (16 Dec 2026; replaces the 15 Dec checklist for local releases)
+1. Update `version` in `pyproject.toml` and the release's section of `docs/changelog.md`.
 2. Run the test suite (`pytest`), including the doctests in docstrings and `docs/` pages.
 3. Run the benchmarks (`pytest --benchmark`); regenerate `docs/performance.md`; check for slowdowns against the previous release.
 4. Build the docs with warnings treated as errors.
-5. Build wheels and the source archive with cibuildwheel (Windows natively, Linux through Docker); each wheel's tests run during the build.
-6. Upload to TestPyPI; install from there in a clean environment and import it.
-7. Upload to PyPI with `twine`; tag the commit (`v0.1.0`).
+5. Run the release workflow by hand (build only); check that every wheel built and passed its tests, and that the source archive passed `twine check`.
+6. **Only with the owner's explicit approval:** tag the release commit (`vX.Y.Z`) and push the tag; the workflow builds, tests and publishes (after the owner's approval in the `pypi` environment once the repository is public).
+7. Install from PyPI in a clean environment and import it.
 
 ---
 
 ## Open items
-- **Benchmarks (section 12):** a harder regression target, so fit quality can be compared for the regressor too.
+- **Before the first release (owner's decisions):** repository visibility (PyPI's links point to the private repository; the owner plans to make it public); development-status classifier ("2 - Pre-Alpha" now, "3 - Alpha" usual for a first tested release); the "Operating System :: MacOS" classifier (never built or tested on macOS, no macOS wheels); the free-threading classifier level; an optional `Private :: Do Not Upload` classifier as a guard against an accidental upload.
+- **SPSS default size limits (section 3b):** SPSS Modeler may express the minimum parent and child sizes as percentages of the sample (2% / 1%) rather than 100 / 50 cases. Unverified.
+- **Known gaps:** the 3.13t wheels are built without their test run; no hosted documentation site; with pandas input, encoding dominates prediction time (section 12.6).
