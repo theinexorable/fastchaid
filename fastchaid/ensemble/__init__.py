@@ -1,5 +1,5 @@
 """Ensembles of CHAID trees (design record, section 10): bagging (optionally
-with random predictor subsets: random subspace or random forest) and
+with random predictor subsets, per tree (random subspace) or per node) and
 boosting (AdaBoost for a continuous target, SAMME for a categorical one).
 
 The classes have the same names as the single trees::

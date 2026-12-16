@@ -49,7 +49,7 @@ Initial version.
 - `fastchaid.ensemble.CHAIDClassifier` / `CHAIDRegressor`, taking every
   single-tree parameter plus the ensemble options.
 - Bagging (default) with bootstrap replicates as frequency weights; random
-  predictor subsets per tree (random subspace) or per node (random forest):
+  predictor subsets per tree (random subspace) or per node:
   `max_features`, `feature_scope`.
 - Boosting (`ensemble="boosting"`, alias `ensemble_method`, or SPSS's
   `goal="accuracy"`): SAMME for a categorical target, AdaBoost for a

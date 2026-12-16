@@ -65,7 +65,8 @@ def test_baseline(loans, task, n):
     if clf:
         models.append(("fastchaid bagging 10, highest mean probability",
                        lambda: Ens(**soft, **spss), Xtr, Xte))
-    models.append(("fastchaid random forest 100 (sqrt, node)",
+    models.append(("fastchaid bagging 100 (max_features=sqrt, feature_scope=node"
+                   + (", highest mean probability)" if clf else ")"),
                    lambda: Ens(max_features="sqrt", feature_scope="node", **soft, **spss),
                    Xtr, Xte))
     if small:

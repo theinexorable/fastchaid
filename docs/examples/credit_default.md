@@ -51,12 +51,12 @@ True
 
 ```python
 >>> from sklearn.metrics import roc_auc_score
->>> forest = fce.CHAIDClassifier(max_features="sqrt", feature_scope="node",
+>>> bagged = fce.CHAIDClassifier(max_features="sqrt", feature_scope="node",
 ...                              combining_rule="highest_mean_probability",
 ...                              n_estimators=50).fit(df[train], y[train])
 >>> p_tree = tree.predict_proba(df[test])[:, 1]
->>> p_forest = forest.predict_proba(df[test])[:, 1]
->>> bool(roc_auc_score(y[test], p_forest) >= roc_auc_score(y[test], p_tree) - 0.01)
+>>> p_bagged = bagged.predict_proba(df[test])[:, 1]
+>>> bool(roc_auc_score(y[test], p_bagged) >= roc_auc_score(y[test], p_tree) - 0.01)
 True
 
 ```

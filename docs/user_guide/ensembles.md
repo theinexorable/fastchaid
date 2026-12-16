@@ -6,12 +6,12 @@
 >>> rng = np.random.default_rng(2)
 >>> X = rng.normal(size=(3000, 6))
 >>> y = (X[:, 0] + X[:, 1] + rng.normal(0, 1, 3000) > 0).astype(int)
->>> forest = fce.CHAIDClassifier(max_features="sqrt", feature_scope="node",
+>>> bagged = fce.CHAIDClassifier(max_features="sqrt", feature_scope="node",
 ...                              combining_rule="highest_mean_probability")
->>> forest = forest.fit(X, y)
->>> forest.n_estimators_, len(forest.trees_)
+>>> bagged = bagged.fit(X, y)
+>>> bagged.n_estimators_, len(bagged.trees_)
 (100, 100)
->>> bool(forest.score(X, y) > 0.75)
+>>> bool(bagged.score(X, y) > 0.75)
 True
 
 ```
@@ -28,7 +28,7 @@ represented as frequency weights), as in SPSS Modeler.
 - `max_features`: a random subset of predictors (`None` = all, an integer,
   a fraction, `"sqrt"`, `"log2"`);
 - `feature_scope="tree"`: one subset per tree (random subspace,
-  Ho 1998), or `"node"`: a new subset at every node (random forest,
+  Ho 1998), or `"node"`: a new subset at every node (as in
   Breiman 2001);
 - `n_estimators=None`: 10 trees, or 100 with random subsets.
 
