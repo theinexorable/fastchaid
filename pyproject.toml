@@ -78,4 +78,5 @@ test-command = "pytest -q -p no:cacheprovider tests"
 archs = ["AMD64"]
 
 [tool.cibuildwheel.linux]
-archs = ["x86_64", "aarch64"]
+# native architecture only: GitHub has x86_64 and ARM runners (release.yml)
+archs = ["auto64"]
