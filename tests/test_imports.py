@@ -8,7 +8,7 @@ import pytest
 import fastchaid
 
 PKG = Path(fastchaid.__file__).resolve().parent
-SRC = Path(__file__).resolve().parents[1] / "src" / "fastchaid"
+SRC = Path(__file__).resolve().parents[1] / "fastchaid"     # the source folder
 ROOT = SRC if SRC.is_dir() else PKG
 
 # module -> package modules it may import (by first name below fastchaid)

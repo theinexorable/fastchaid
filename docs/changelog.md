@@ -4,6 +4,8 @@ All notable changes, one section per release ([semantic versioning](https://semv
 
 ## Unreleased
 
+- Repository layout: the package moved from `src/fastchaid/` to `fastchaid/`
+  (flat layout). The import (`import fastchaid`) is unchanged.
 - Exhaustive CHAID: Bonferroni multipliers now match what IBM SPSS computes
   (floating predictors c(c-1)/2 instead of (c-1)²; 1 when no categories are
   merged), as measured by the openCHAID R package.

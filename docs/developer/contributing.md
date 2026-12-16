@@ -11,11 +11,13 @@ pip install -e . --no-build-isolation
 ```
 
 The editable install recompiles changed Cython files on the next
-`import fastchaid`.
+`import fastchaid`, and works from any folder. With a normal (non-editable)
+install, don't start Python inside the repository root: the uncompiled
+`fastchaid/` folder there would be imported instead of the installed package.
 
 ## Layout
 
-- `src/fastchaid/`: the package; `_native/` holds the compiled code, reached
+- `fastchaid/`: the package (flat layout); `_native/` holds the compiled code, reached
   from Python only through `_native/_entry.pyx` (and the `_test_` hooks used by
   the tests). The import rules between modules are checked by
   `tests/test_imports.py`.

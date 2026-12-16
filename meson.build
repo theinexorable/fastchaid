@@ -24,4 +24,4 @@ cython_args = [
   '-X', 'freethreading_compatible=True',
 ]
 
-subdir('src/fastchaid')
+subdir('fastchaid')
