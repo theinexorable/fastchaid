@@ -2,14 +2,6 @@
 
 All notable changes, one section per release ([semantic versioning](https://semver.org/)).
 
-## Unreleased
-
-- Repository layout: the package moved from `src/fastchaid/` to `fastchaid/`
-  (flat layout). The import (`import fastchaid`) is unchanged.
-- Exhaustive CHAID: Bonferroni multipliers now match what IBM SPSS computes
-  (floating predictors c(c-1)/2 instead of (c-1)²; 1 when no categories are
-  merged), as measured by the openCHAID R package.
-
 ## 0.1.0 (2026-12-15)
 
 Initial version.
@@ -22,7 +14,10 @@ Initial version.
   re-splitting of merged groups (`resplit`, `alpha_split_merge`),
   Bonferroni-adjusted choice of the split predictor (`alpha_split`).
 - Exhaustive CHAID following Biggs, de Ville & Suen (1991)
-  (`method="exhaustive"`).
+  (`method="exhaustive"`), with the Bonferroni multipliers IBM SPSS computes
+  for it (as measured by the openCHAID R package): c(c²-1)/6 for nominal
+  predictors, c(c-1)/2 for ordinal and floating ones, and 1 when no
+  categories are merged.
 - `compat="kass"` (default) or `"spss"` for the points where Kass's paper and
   IBM SPSS Modeler differ: the floating missing category of ordinal
   predictors, the degrees of freedom of the merge tests, and re-splitting.
@@ -100,3 +95,6 @@ Initial version.
 - User guide (quickstart, algorithms, Kass vs SPSS, ensembles, feature
   importance, parallelism), API reference, a worked credit-default example,
   benchmark results against scikit-learn, and the full design record.
+- Contributor guide: the package lives in `fastchaid/` at the repository
+  root (flat layout); an editable install recompiles changed Cython files on
+  the next import.

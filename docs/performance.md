@@ -20,7 +20,7 @@ only 2 cores, so the thread speed-ups are small.
 - `lgd_pct` is easy: every sensible model reaches its noise floor
   (R^2 about 0.986). `risk_score` separates the regressors.
 - Prediction time includes encoding a pandas DataFrame (about 0.06 s per
-  100,000 rows); routing rows through a tree alone takes about 0.005 s.
+  100,000 rows); routing rows through a tree alone takes about 0.006 s.
 
 Measured on: Linux x86_64, 2 cores, Python 3.13.18, fastchaid 0.1.0.
 
@@ -28,160 +28,159 @@ Measured on: Linux x86_64, 2 cores, Python 3.13.18, fastchaid 0.1.0.
 
 | Training rows | Model | Fit (s) | Predict (s) | auc | logloss | brier | Leaves |
 |---|---|---|---|---|---|---|---|
-| 5,000 | fastchaid CHAID tree, n_jobs=1 | 0.026 | 0.061 | 0.7377 | 0.2669 | 0.0728 | 29 |
-| 5,000 | fastchaid CHAID tree, all cores | 0.032 | 0.062 | 0.7377 | 0.2669 | 0.0728 | 29 |
-| 5,000 | fastchaid Exhaustive CHAID tree | 0.029 | 0.063 | 0.7353 | 0.2659 | 0.0729 | 23 |
-| 5,000 | fastchaid bagging 10 | 0.153 | 0.162 | 0.6396 | 1.6258 | 0.0766 |  |
-| 5,000 | fastchaid boosting 10 | 0.205 | 0.142 | 0.7253 | 0.3609 | 0.1044 |  |
-| 5,000 | fastchaid bagging 10, highest mean probability | 0.185 | 0.131 | 0.7708 | 0.2525 | 0.0699 |  |
-| 5,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node, highest mean probability) | 0.809 | 0.484 | 0.7921 | 0.2498 | 0.0697 |  |
-| 5,000 | fastchaid bagging 100 | 1.495 | 0.522 | 0.7799 | 0.2490 | 0.0693 |  |
-| 5,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.069 | 0.011 | 0.7427 | 0.2597 | 0.0717 | 16 |
-| 5,000 | sklearn tree, fully grown | 0.073 | 0.018 | 0.5916 | 3.9092 | 0.1415 | 423 |
-| 5,000 | sklearn HistGradientBoosting | 0.296 | 0.369 | 0.7740 | 0.2656 | 0.0709 |  |
-| 5,000 | sklearn random forest 100, all cores | 0.486 | 0.505 | 0.7714 | 0.2969 | 0.0688 |  |
-| 50,000 | fastchaid CHAID tree, n_jobs=1 | 0.133 | 0.059 | 0.7729 | 0.2569 | 0.0696 | 130 |
-| 50,000 | fastchaid CHAID tree, all cores | 0.134 | 0.067 | 0.7729 | 0.2569 | 0.0696 | 130 |
-| 50,000 | fastchaid Exhaustive CHAID tree | 0.136 | 0.067 | 0.7751 | 0.2511 | 0.0696 | 119 |
-| 50,000 | fastchaid bagging 10 | 0.767 | 0.170 | 0.6278 | 1.7366 | 0.0769 |  |
-| 50,000 | fastchaid boosting 10 | 0.675 | 0.153 | 0.7595 | 0.3423 | 0.0948 |  |
-| 50,000 | fastchaid bagging 10, highest mean probability | 0.699 | 0.100 | 0.7875 | 0.2450 | 0.0680 |  |
-| 50,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node, highest mean probability) | 3.291 | 0.563 | 0.7981 | 0.2437 | 0.0681 |  |
-| 50,000 | fastchaid bagging 100 | 5.721 | 0.471 | 0.7926 | 0.2432 | 0.0677 |  |
-| 50,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.211 | 0.013 | 0.7713 | 0.2464 | 0.0678 | 28 |
-| 50,000 | sklearn tree, fully grown | 0.785 | 0.024 | 0.5851 | 3.8286 | 0.1386 | 4272 |
-| 50,000 | sklearn HistGradientBoosting | 0.378 | 0.189 | 0.8033 | 0.2360 | 0.0653 |  |
-| 50,000 | sklearn random forest 100, all cores | 4.901 | 0.882 | 0.7812 | 0.2783 | 0.0669 |  |
-| 400,000 | fastchaid CHAID tree, n_jobs=1 | 1.011 | 0.059 | 0.7883 | 0.2459 | 0.0681 | 530 |
-| 400,000 | fastchaid CHAID tree, all cores | 0.811 | 0.076 | 0.7883 | 0.2459 | 0.0681 | 530 |
-| 400,000 | fastchaid Exhaustive CHAID tree | 0.923 | 0.083 | 0.7880 | 0.2463 | 0.0680 | 486 |
-| 400,000 | fastchaid bagging 10 | 3.874 | 0.150 | 0.5876 | 1.9944 | 0.0795 |  |
-| 400,000 | fastchaid boosting 10 | 4.234 | 0.174 | 0.7733 | 0.3217 | 0.0885 |  |
-| 400,000 | fastchaid bagging 10, highest mean probability | 3.499 | 0.113 | 0.7945 | 0.2424 | 0.0676 |  |
-| 400,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node, highest mean probability) | 25.998 | 0.487 | 0.8005 | 0.2417 | 0.0675 |  |
-| 400,000 | sklearn tree (depth 5, split 100, leaf 50) | 2.116 | 0.023 | 0.7731 | 0.2461 | 0.0677 | 32 |
-| 400,000 | sklearn tree, fully grown | 8.877 | 0.053 | 0.5884 | 3.8857 | 0.1406 | 33850 |
-| 400,000 | sklearn HistGradientBoosting | 3.803 | 0.288 | 0.8088 | 0.2337 | 0.0648 |  |
-| 400,000 | sklearn random forest 100, all cores | 53.695 | 1.821 | 0.7853 | 0.2731 | 0.0663 |  |
+| 5,000 | fastchaid CHAID tree, n_jobs=1 | 0.023 | 0.060 | 0.7377 | 0.2669 | 0.0728 | 29 |
+| 5,000 | fastchaid CHAID tree, all cores | 0.029 | 0.060 | 0.7377 | 0.2669 | 0.0728 | 29 |
+| 5,000 | fastchaid Exhaustive CHAID tree | 0.028 | 0.062 | 0.7346 | 0.2665 | 0.0731 | 24 |
+| 5,000 | fastchaid bagging 10 | 0.140 | 0.142 | 0.6396 | 1.6258 | 0.0766 |  |
+| 5,000 | fastchaid boosting 10 | 0.174 | 0.141 | 0.7253 | 0.3609 | 0.1044 |  |
+| 5,000 | fastchaid bagging 10, highest mean probability | 0.138 | 0.110 | 0.7708 | 0.2525 | 0.0699 |  |
+| 5,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node, highest mean probability) | 0.701 | 0.460 | 0.7921 | 0.2498 | 0.0697 |  |
+| 5,000 | fastchaid bagging 100 | 1.162 | 0.460 | 0.7799 | 0.2490 | 0.0693 |  |
+| 5,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.047 | 0.013 | 0.7427 | 0.2597 | 0.0717 | 16 |
+| 5,000 | sklearn tree, fully grown | 0.071 | 0.018 | 0.5916 | 3.9092 | 0.1415 | 423 |
+| 5,000 | sklearn HistGradientBoosting | 0.249 | 0.351 | 0.7740 | 0.2656 | 0.0709 |  |
+| 5,000 | sklearn random forest 100, all cores | 0.462 | 0.459 | 0.7714 | 0.2969 | 0.0688 |  |
+| 50,000 | fastchaid CHAID tree, n_jobs=1 | 0.123 | 0.061 | 0.7729 | 0.2569 | 0.0696 | 130 |
+| 50,000 | fastchaid CHAID tree, all cores | 0.141 | 0.065 | 0.7729 | 0.2569 | 0.0696 | 130 |
+| 50,000 | fastchaid Exhaustive CHAID tree | 0.131 | 0.063 | 0.7741 | 0.2514 | 0.0697 | 120 |
+| 50,000 | fastchaid bagging 10 | 0.680 | 0.142 | 0.6278 | 1.7366 | 0.0769 |  |
+| 50,000 | fastchaid boosting 10 | 0.652 | 0.140 | 0.7595 | 0.3423 | 0.0948 |  |
+| 50,000 | fastchaid bagging 10, highest mean probability | 0.643 | 0.102 | 0.7875 | 0.2450 | 0.0680 |  |
+| 50,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node, highest mean probability) | 2.868 | 0.479 | 0.7981 | 0.2437 | 0.0681 |  |
+| 50,000 | fastchaid bagging 100 | 4.862 | 0.472 | 0.7926 | 0.2432 | 0.0677 |  |
+| 50,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.212 | 0.013 | 0.7713 | 0.2464 | 0.0678 | 28 |
+| 50,000 | sklearn tree, fully grown | 0.797 | 0.024 | 0.5851 | 3.8286 | 0.1386 | 4272 |
+| 50,000 | sklearn HistGradientBoosting | 0.356 | 0.179 | 0.8033 | 0.2360 | 0.0653 |  |
+| 50,000 | sklearn random forest 100, all cores | 4.668 | 0.782 | 0.7812 | 0.2783 | 0.0669 |  |
+| 400,000 | fastchaid CHAID tree, n_jobs=1 | 0.923 | 0.060 | 0.7883 | 0.2459 | 0.0681 | 530 |
+| 400,000 | fastchaid CHAID tree, all cores | 0.777 | 0.065 | 0.7883 | 0.2459 | 0.0681 | 530 |
+| 400,000 | fastchaid Exhaustive CHAID tree | 0.808 | 0.064 | 0.7883 | 0.2463 | 0.0680 | 491 |
+| 400,000 | fastchaid bagging 10 | 3.596 | 0.161 | 0.5876 | 1.9944 | 0.0795 |  |
+| 400,000 | fastchaid boosting 10 | 3.862 | 0.154 | 0.7733 | 0.3217 | 0.0885 |  |
+| 400,000 | fastchaid bagging 10, highest mean probability | 3.242 | 0.110 | 0.7945 | 0.2424 | 0.0676 |  |
+| 400,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node, highest mean probability) | 23.098 | 0.493 | 0.8005 | 0.2417 | 0.0675 |  |
+| 400,000 | sklearn tree (depth 5, split 100, leaf 50) | 1.704 | 0.018 | 0.7731 | 0.2461 | 0.0677 | 32 |
+| 400,000 | sklearn tree, fully grown | 8.100 | 0.041 | 0.5884 | 3.8857 | 0.1406 | 33850 |
+| 400,000 | sklearn HistGradientBoosting | 3.094 | 0.291 | 0.8088 | 0.2337 | 0.0648 |  |
+| 400,000 | sklearn random forest 100, all cores | 52.258 | 1.732 | 0.7853 | 0.2731 | 0.0663 |  |
 
 ## Regression (risk_score), 100,000 test rows
 
 | Training rows | Model | Fit (s) | Predict (s) | r2 | rmse | mae | Leaves |
 |---|---|---|---|---|---|---|---|
-| 5,000 | fastchaid CHAID tree, n_jobs=1 | 0.042 | 0.061 | 0.5699 | 0.9208 | 0.7023 | 68 |
-| 5,000 | fastchaid CHAID tree, all cores | 0.049 | 0.061 | 0.5699 | 0.9208 | 0.7023 | 68 |
-| 5,000 | fastchaid Exhaustive CHAID tree | 0.058 | 0.069 | 0.5798 | 0.9101 | 0.6923 | 63 |
-| 5,000 | fastchaid bagging 10 | 0.274 | 0.117 | 0.6461 | 0.8352 | 0.6329 |  |
-| 5,000 | fastchaid boosting 10 | 0.568 | 0.123 | 0.7023 | 0.7661 | 0.5992 |  |
-| 5,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 1.303 | 0.433 | 0.6375 | 0.8453 | 0.6402 |  |
-| 5,000 | fastchaid bagging 100 | 2.192 | 0.393 | 0.6543 | 0.8255 | 0.6259 |  |
-| 5,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.028 | 0.021 | 0.6328 | 0.8508 | 0.6673 | 20 |
-| 5,000 | sklearn tree, fully grown | 0.071 | 0.026 | 0.5147 | 0.9781 | 0.7780 | 4999 |
-| 5,000 | sklearn HistGradientBoosting | 0.250 | 0.365 | 0.7954 | 0.6351 | 0.5058 |  |
-| 5,000 | sklearn random forest 100, all cores | 1.969 | 0.922 | 0.7681 | 0.6761 | 0.5380 |  |
-| 50,000 | fastchaid CHAID tree, n_jobs=1 | 0.324 | 0.058 | 0.6844 | 0.7888 | 0.6104 | 447 |
-| 50,000 | fastchaid CHAID tree, all cores | 0.321 | 0.061 | 0.6844 | 0.7888 | 0.6104 | 447 |
-| 50,000 | fastchaid Exhaustive CHAID tree | 0.418 | 0.060 | 0.6824 | 0.7913 | 0.6116 | 436 |
-| 50,000 | fastchaid bagging 10 | 1.972 | 0.098 | 0.7178 | 0.7458 | 0.5798 |  |
-| 50,000 | fastchaid boosting 10 | 5.586 | 0.139 | 0.7400 | 0.7159 | 0.5630 |  |
-| 50,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 6.182 | 0.435 | 0.7085 | 0.7580 | 0.5841 |  |
-| 50,000 | fastchaid bagging 100 | 16.782 | 0.403 | 0.7222 | 0.7400 | 0.5750 |  |
-| 50,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.237 | 0.015 | 0.6475 | 0.8336 | 0.6574 | 31 |
-| 50,000 | sklearn tree, fully grown | 0.757 | 0.041 | 0.5614 | 0.9298 | 0.7401 | 49993 |
-| 50,000 | sklearn HistGradientBoosting | 0.550 | 0.352 | 0.8142 | 0.6052 | 0.4827 |  |
-| 50,000 | sklearn random forest 100, all cores | 25.351 | 1.739 | 0.7889 | 0.6450 | 0.5140 |  |
-| 400,000 | fastchaid CHAID tree, n_jobs=1 | 1.228 | 0.059 | 0.6791 | 0.7954 | 0.6181 | 757 |
-| 400,000 | fastchaid CHAID tree, all cores | 1.016 | 0.060 | 0.6791 | 0.7954 | 0.6181 | 757 |
-| 400,000 | fastchaid Exhaustive CHAID tree | 1.082 | 0.063 | 0.6832 | 0.7903 | 0.6145 | 744 |
-| 400,000 | fastchaid bagging 10 | 5.941 | 0.098 | 0.6912 | 0.7802 | 0.6070 |  |
-| 400,000 | fastchaid boosting 10 | 26.622 | 0.117 | 0.7349 | 0.7229 | 0.5691 |  |
-| 400,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 26.042 | 0.350 | 0.7054 | 0.7621 | 0.5884 |  |
-| 400,000 | sklearn tree (depth 5, split 100, leaf 50) | 1.640 | 0.012 | 0.6532 | 0.8268 | 0.6529 | 32 |
-| 400,000 | sklearn tree, fully grown | 7.986 | 0.096 | 0.5835 | 0.9061 | 0.7222 | 399934 |
-| 400,000 | sklearn HistGradientBoosting | 3.307 | 0.365 | 0.8178 | 0.5993 | 0.4780 |  |
+| 5,000 | fastchaid CHAID tree, n_jobs=1 | 0.042 | 0.062 | 0.5699 | 0.9208 | 0.7023 | 68 |
+| 5,000 | fastchaid CHAID tree, all cores | 0.050 | 0.062 | 0.5699 | 0.9208 | 0.7023 | 68 |
+| 5,000 | fastchaid Exhaustive CHAID tree | 0.059 | 0.071 | 0.5819 | 0.9078 | 0.6899 | 63 |
+| 5,000 | fastchaid bagging 10 | 0.258 | 0.103 | 0.6461 | 0.8352 | 0.6329 |  |
+| 5,000 | fastchaid boosting 10 | 0.588 | 0.134 | 0.7023 | 0.7661 | 0.5992 |  |
+| 5,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 1.237 | 0.430 | 0.6375 | 0.8453 | 0.6402 |  |
+| 5,000 | fastchaid bagging 100 | 2.248 | 0.425 | 0.6543 | 0.8255 | 0.6259 |  |
+| 5,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.030 | 0.018 | 0.6328 | 0.8508 | 0.6673 | 20 |
+| 5,000 | sklearn tree, fully grown | 0.076 | 0.026 | 0.5147 | 0.9781 | 0.7780 | 4999 |
+| 5,000 | sklearn HistGradientBoosting | 0.291 | 0.372 | 0.7954 | 0.6351 | 0.5058 |  |
+| 5,000 | sklearn random forest 100, all cores | 2.100 | 0.867 | 0.7681 | 0.6761 | 0.5380 |  |
+| 50,000 | fastchaid CHAID tree, n_jobs=1 | 0.349 | 0.059 | 0.6844 | 0.7888 | 0.6104 | 447 |
+| 50,000 | fastchaid CHAID tree, all cores | 0.340 | 0.061 | 0.6844 | 0.7888 | 0.6104 | 447 |
+| 50,000 | fastchaid Exhaustive CHAID tree | 0.415 | 0.065 | 0.6835 | 0.7899 | 0.6107 | 433 |
+| 50,000 | fastchaid bagging 10 | 1.867 | 0.099 | 0.7178 | 0.7458 | 0.5798 |  |
+| 50,000 | fastchaid boosting 10 | 5.176 | 0.124 | 0.7400 | 0.7159 | 0.5630 |  |
+| 50,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 5.730 | 0.444 | 0.7085 | 0.7580 | 0.5841 |  |
+| 50,000 | fastchaid bagging 100 | 15.837 | 0.401 | 0.7222 | 0.7400 | 0.5750 |  |
+| 50,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.217 | 0.013 | 0.6475 | 0.8336 | 0.6574 | 31 |
+| 50,000 | sklearn tree, fully grown | 0.826 | 0.050 | 0.5614 | 0.9298 | 0.7401 | 49993 |
+| 50,000 | sklearn HistGradientBoosting | 0.649 | 0.340 | 0.8142 | 0.6052 | 0.4827 |  |
+| 50,000 | sklearn random forest 100, all cores | 25.488 | 1.886 | 0.7889 | 0.6450 | 0.5140 |  |
+| 400,000 | fastchaid CHAID tree, n_jobs=1 | 1.288 | 0.058 | 0.6791 | 0.7954 | 0.6181 | 757 |
+| 400,000 | fastchaid CHAID tree, all cores | 1.014 | 0.072 | 0.6791 | 0.7954 | 0.6181 | 757 |
+| 400,000 | fastchaid Exhaustive CHAID tree | 1.057 | 0.062 | 0.6834 | 0.7900 | 0.6142 | 743 |
+| 400,000 | fastchaid bagging 10 | 5.500 | 0.095 | 0.6912 | 0.7802 | 0.6070 |  |
+| 400,000 | fastchaid boosting 10 | 23.207 | 0.126 | 0.7349 | 0.7229 | 0.5691 |  |
+| 400,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 22.503 | 0.325 | 0.7054 | 0.7621 | 0.5884 |  |
+| 400,000 | sklearn tree (depth 5, split 100, leaf 50) | 1.632 | 0.015 | 0.6532 | 0.8268 | 0.6529 | 32 |
+| 400,000 | sklearn tree, fully grown | 7.744 | 0.091 | 0.5835 | 0.9061 | 0.7222 | 399934 |
+| 400,000 | sklearn HistGradientBoosting | 2.923 | 0.365 | 0.8178 | 0.5993 | 0.4780 |  |
 
 ## Regression (lgd_pct; noise floor R2 about 0.986)
 
 | Training rows | Model | Fit (s) | Predict (s) | r2 | rmse | Leaves |
 |---|---|---|---|---|---|---|
-| 5,000 | fastchaid CHAID tree, n_jobs=1 | 0.024 | 0.064 | 0.9860 | 3.0163 | 13 |
-| 5,000 | fastchaid CHAID tree, all cores | 0.031 | 0.059 | 0.9860 | 3.0163 | 13 |
-| 5,000 | fastchaid Exhaustive CHAID tree | 0.029 | 0.061 | 0.9860 | 3.0219 | 13 |
-| 5,000 | fastchaid bagging 10 | 0.266 | 0.110 | 0.9858 | 3.0361 |  |
-| 5,000 | fastchaid boosting 10 | 0.594 | 0.134 | 0.9857 | 3.0452 |  |
-| 5,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 0.734 | 0.356 | 0.9793 | 3.6669 |  |
-| 5,000 | fastchaid bagging 100 | 2.572 | 0.402 | 0.9859 | 3.0260 |  |
-| 5,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.021 | 0.013 | 0.9856 | 3.0618 | 27 |
-| 5,000 | sklearn tree, fully grown | 0.064 | 0.025 | 0.9713 | 4.3226 | 4823 |
-| 5,000 | sklearn HistGradientBoosting | 0.247 | 0.335 | 0.9853 | 3.0936 |  |
-| 5,000 | sklearn random forest 100, all cores | 2.425 | 1.030 | 0.9854 | 3.0794 |  |
-| 50,000 | fastchaid CHAID tree, n_jobs=1 | 0.109 | 0.056 | 0.9860 | 3.0137 | 24 |
-| 50,000 | fastchaid CHAID tree, all cores | 0.100 | 0.060 | 0.9860 | 3.0137 | 24 |
-| 50,000 | fastchaid Exhaustive CHAID tree | 0.105 | 0.063 | 0.9860 | 3.0132 | 23 |
-| 50,000 | fastchaid bagging 10 | 1.104 | 0.096 | 0.9860 | 3.0183 |  |
-| 50,000 | fastchaid boosting 10 | 3.977 | 0.120 | 0.9859 | 3.0289 |  |
-| 50,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 2.591 | 0.390 | 0.9800 | 3.6038 |  |
-| 50,000 | fastchaid bagging 100 | 10.460 | 0.389 | 0.9860 | 3.0134 |  |
-| 50,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.246 | 0.020 | 0.9860 | 3.0168 | 31 |
-| 50,000 | sklearn tree, fully grown | 1.081 | 0.052 | 0.9708 | 4.3571 | 48177 |
-| 50,000 | sklearn HistGradientBoosting | 0.456 | 0.223 | 0.9861 | 3.0066 |  |
-| 50,000 | sklearn random forest 100, all cores | 32.261 | 2.028 | 0.9858 | 3.0417 |  |
-| 400,000 | fastchaid CHAID tree, n_jobs=1 | 0.732 | 0.075 | 0.9861 | 3.0090 | 24 |
-| 400,000 | fastchaid CHAID tree, all cores | 0.714 | 0.077 | 0.9861 | 3.0090 | 24 |
-| 400,000 | fastchaid Exhaustive CHAID tree | 0.714 | 0.075 | 0.9861 | 3.0088 | 27 |
-| 400,000 | fastchaid bagging 10 | 5.786 | 0.090 | 0.9861 | 3.0109 |  |
-| 400,000 | fastchaid boosting 10 | 23.265 | 0.128 | 0.9861 | 3.0110 |  |
-| 400,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 15.814 | 0.472 | 0.9838 | 3.2493 |  |
-| 400,000 | sklearn tree (depth 5, split 100, leaf 50) | 1.552 | 0.026 | 0.9860 | 3.0130 | 31 |
-| 400,000 | sklearn tree, fully grown | 11.715 | 0.102 | 0.9708 | 4.3617 | 385666 |
-| 400,000 | sklearn HistGradientBoosting | 2.058 | 0.189 | 0.9862 | 2.9980 |  |
+| 5,000 | fastchaid CHAID tree, n_jobs=1 | 0.024 | 0.059 | 0.9860 | 3.0163 | 13 |
+| 5,000 | fastchaid CHAID tree, all cores | 0.027 | 0.062 | 0.9860 | 3.0163 | 13 |
+| 5,000 | fastchaid Exhaustive CHAID tree | 0.030 | 0.062 | 0.9860 | 3.0219 | 13 |
+| 5,000 | fastchaid bagging 10 | 0.245 | 0.110 | 0.9858 | 3.0361 |  |
+| 5,000 | fastchaid boosting 10 | 0.557 | 0.123 | 0.9857 | 3.0452 |  |
+| 5,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 0.725 | 0.382 | 0.9793 | 3.6669 |  |
+| 5,000 | fastchaid bagging 100 | 2.245 | 0.420 | 0.9859 | 3.0260 |  |
+| 5,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.024 | 0.013 | 0.9856 | 3.0618 | 27 |
+| 5,000 | sklearn tree, fully grown | 0.068 | 0.029 | 0.9713 | 4.3226 | 4823 |
+| 5,000 | sklearn HistGradientBoosting | 0.273 | 0.312 | 0.9853 | 3.0936 |  |
+| 5,000 | sklearn random forest 100, all cores | 2.179 | 0.894 | 0.9854 | 3.0794 |  |
+| 50,000 | fastchaid CHAID tree, n_jobs=1 | 0.102 | 0.059 | 0.9860 | 3.0137 | 24 |
+| 50,000 | fastchaid CHAID tree, all cores | 0.103 | 0.060 | 0.9860 | 3.0137 | 24 |
+| 50,000 | fastchaid Exhaustive CHAID tree | 0.107 | 0.056 | 0.9860 | 3.0132 | 23 |
+| 50,000 | fastchaid bagging 10 | 1.028 | 0.090 | 0.9860 | 3.0183 |  |
+| 50,000 | fastchaid boosting 10 | 3.830 | 0.112 | 0.9859 | 3.0289 |  |
+| 50,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 2.723 | 0.389 | 0.9800 | 3.6038 |  |
+| 50,000 | fastchaid bagging 100 | 10.264 | 0.367 | 0.9860 | 3.0134 |  |
+| 50,000 | sklearn tree (depth 5, split 100, leaf 50) | 0.206 | 0.013 | 0.9860 | 3.0168 | 31 |
+| 50,000 | sklearn tree, fully grown | 1.095 | 0.046 | 0.9708 | 4.3571 | 48177 |
+| 50,000 | sklearn HistGradientBoosting | 0.353 | 0.168 | 0.9861 | 3.0066 |  |
+| 50,000 | sklearn random forest 100, all cores | 29.399 | 2.076 | 0.9858 | 3.0417 |  |
+| 400,000 | fastchaid CHAID tree, n_jobs=1 | 0.696 | 0.067 | 0.9861 | 3.0090 | 24 |
+| 400,000 | fastchaid CHAID tree, all cores | 0.590 | 0.061 | 0.9861 | 3.0090 | 24 |
+| 400,000 | fastchaid Exhaustive CHAID tree | 0.619 | 0.062 | 0.9861 | 3.0088 | 27 |
+| 400,000 | fastchaid bagging 10 | 5.060 | 0.090 | 0.9861 | 3.0109 |  |
+| 400,000 | fastchaid boosting 10 | 23.777 | 0.124 | 0.9861 | 3.0110 |  |
+| 400,000 | fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 15.072 | 0.409 | 0.9838 | 3.2493 |  |
+| 400,000 | sklearn tree (depth 5, split 100, leaf 50) | 1.781 | 0.017 | 0.9860 | 3.0130 | 31 |
+| 400,000 | sklearn tree, fully grown | 10.919 | 0.100 | 0.9708 | 4.3617 | 385666 |
+| 400,000 | sklearn HistGradientBoosting | 2.004 | 0.176 | 0.9862 | 2.9980 |  |
 
 ## Single-tree fit by threads
 
 | Rows | Target | Method | n_jobs | Fit (s) | Nodes |
 |---|---|---|---|---|---|
-| 100,000 | default_12m | chaid | 1 | 0.270 | 429 |
-| 100,000 | default_12m | chaid | 2 | 0.275 | 429 |
-| 100,000 | default_12m | exhaustive | 1 | 0.305 | 330 |
-| 100,000 | default_12m | exhaustive | 2 | 0.287 | 330 |
-| 100,000 | risk_score | chaid | 1 | 0.647 | 1000 |
-| 100,000 | risk_score | chaid | 2 | 0.568 | 1000 |
-| 100,000 | risk_score | exhaustive | 1 | 0.771 | 999 |
-| 100,000 | risk_score | exhaustive | 2 | 0.709 | 999 |
-| 400,000 | default_12m | chaid | 1 | 0.981 | 882 |
-| 400,000 | default_12m | chaid | 2 | 0.846 | 882 |
-| 400,000 | default_12m | exhaustive | 1 | 0.957 | 778 |
-| 400,000 | default_12m | exhaustive | 2 | 0.809 | 778 |
-| 400,000 | risk_score | chaid | 1 | 1.250 | 999 |
-| 400,000 | risk_score | chaid | 2 | 0.970 | 999 |
-| 400,000 | risk_score | exhaustive | 1 | 1.441 | 1000 |
-| 400,000 | risk_score | exhaustive | 2 | 1.108 | 1000 |
+| 100,000 | default_12m | chaid | 1 | 0.259 | 429 |
+| 100,000 | default_12m | chaid | 2 | 0.250 | 429 |
+| 100,000 | default_12m | exhaustive | 1 | 0.257 | 333 |
+| 100,000 | default_12m | exhaustive | 2 | 0.253 | 333 |
+| 100,000 | risk_score | chaid | 1 | 0.546 | 1000 |
+| 100,000 | risk_score | chaid | 2 | 0.503 | 1000 |
+| 100,000 | risk_score | exhaustive | 1 | 0.648 | 999 |
+| 100,000 | risk_score | exhaustive | 2 | 0.635 | 999 |
+| 400,000 | default_12m | chaid | 1 | 0.944 | 882 |
+| 400,000 | default_12m | chaid | 2 | 0.819 | 882 |
+| 400,000 | default_12m | exhaustive | 1 | 0.920 | 787 |
+| 400,000 | default_12m | exhaustive | 2 | 0.775 | 787 |
+| 400,000 | risk_score | chaid | 1 | 1.194 | 999 |
+| 400,000 | risk_score | chaid | 2 | 0.965 | 999 |
+| 400,000 | risk_score | exhaustive | 1 | 1.380 | 1000 |
+| 400,000 | risk_score | exhaustive | 2 | 1.064 | 1000 |
 
 ## Ensemble fit by threads
 
 | Ensemble | Trees | Rows | n_jobs | Fit (s) |
 |---|---|---|---|---|
-| bagging | 10 | 100,000 | 1 | 1.793 |
-| bagging | 10 | 100,000 | 2 | 1.171 |
-| bagging, max_features=sqrt, feature_scope=node | 100 | 100,000 | 1 | 9.589 |
-| bagging, max_features=sqrt, feature_scope=node | 100 | 100,000 | 2 | 6.380 |
-| boosting | 10 | 100,000 | 1 | 1.664 |
-| boosting | 10 | 100,000 | 2 | 1.240 |
+| bagging | 10 | 100,000 | 1 | 2.011 |
+| bagging | 10 | 100,000 | 2 | 1.230 |
+| bagging, max_features=sqrt, feature_scope=node | 100 | 100,000 | 1 | 10.341 |
+| bagging, max_features=sqrt, feature_scope=node | 100 | 100,000 | 2 | 6.339 |
+| boosting | 10 | 100,000 | 1 | 1.424 |
+| boosting | 10 | 100,000 | 2 | 1.229 |
 
 ## Prediction, 100,000 rows
 
 | Model | Seconds |
 |---|---|
-| fastchaid tree (with encoding) | 0.0690 |
-| fastchaid tree (routing only) | 0.0050 |
-| fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 0.9541 |
-| sklearn tree | 0.0119 |
-| sklearn random forest, 100 trees | 1.1988 |
+| fastchaid tree (with encoding) | 0.0645 |
+| fastchaid tree (routing only) | 0.0061 |
+| fastchaid bagging 100 (max_features=sqrt, feature_scope=node) | 0.8172 |
+| sklearn tree | 0.0135 |
+| sklearn random forest, 100 trees | 1.1094 |
 
 ## Cost of the exact variance-based importance
 
 | Rows | Nodes | Fit (s) | of which importance (s) | Share |
 |---|---|---|---|---|
-| 100,000 | 429 | 0.336 | 0.121 | 36% |
-| 400,000 | 882 | 0.871 | 0.369 | 42% |
-
+| 100,000 | 429 | 0.258 | 0.084 | 33% |
+| 400,000 | 882 | 0.811 | 0.300 | 37% |
