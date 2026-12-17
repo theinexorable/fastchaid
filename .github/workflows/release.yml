@@ -5,6 +5,8 @@
 # - Pushing a version tag vX.Y.Z: builds, tests, then waits in the "pypi"
 #   environment for the owner's approval before uploading (PyPI Trusted
 #   Publishing: no token stored anywhere).
+# The repository uses SHA-256 commit IDs: actions/checkout needs v6.0.3 or
+# later to check it out (v4 fails with "couldn't find remote ref").
 name: release
 
 on:
@@ -42,7 +44,7 @@ jobs:
             cibw: "cibuildwheel>=3,<4"
             only: cp313t-manylinux_aarch64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -64,7 +66,7 @@ jobs:
   sdist:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -88,7 +90,7 @@ jobs:
     permissions:
       id-token: write                  # Trusted Publishing
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: the tag must equal the version in pyproject.toml
         run: |
           version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
