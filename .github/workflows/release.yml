@@ -2,6 +2,8 @@
 #
 # - Run by hand (Actions tab -> release -> Run workflow): builds and tests
 #   everything, publishes nothing. Use it to check a release.
+# - Run by hand with "testpypi" ticked: the same, then uploads to TestPyPI
+#   ("testpypi" environment): a dry run of the upload before a real release.
 # - Pushing a version tag (the version exactly, no "v": e.g. 1.0.1, 0.2.0rc1):
 #   builds, tests, then waits in the "pypi"
 #   environment for the owner's approval before uploading (PyPI Trusted
@@ -12,6 +14,11 @@ name: release
 
 on:
   workflow_dispatch:
+    inputs:
+      testpypi:
+        description: "Also upload to TestPyPI (dry run of the release)"
+        type: boolean
+        default: false
   push:
     tags: ["[0-9]*"]                # version tags start with a digit
 
@@ -46,6 +53,8 @@ jobs:
             only: cp313t-manylinux_aarch64
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false   # keep GitHub's token out of the checkout
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
@@ -68,6 +77,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false   # keep GitHub's token out of the checkout
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
@@ -79,6 +90,28 @@ jobs:
           name: sdist
           path: dist/*.tar.gz
 
+  publish-testpypi:
+    # only for a run started by hand with "testpypi" ticked: uploads the
+    # same files to TestPyPI, to test the upload step before a real release.
+    # A version can be uploaded only once; files already there are skipped.
+    if: github.event_name == 'workflow_dispatch' && inputs.testpypi
+    needs: [wheels, sdist]
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/fastchaid
+    permissions:
+      id-token: write                  # Trusted Publishing (TestPyPI)
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          skip-existing: true
+
   check-tag:
     # only for a pushed version tag: the tag must equal the version in
     # pyproject.toml (no upload permission in this job)
@@ -86,6 +119,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false   # keep GitHub's token out of the checkout
       - name: the tag must equal the version in pyproject.toml
         run: |
           version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
