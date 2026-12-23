@@ -150,6 +150,8 @@ def test_unseen_category_stops_at_the_split():
     X = color.reshape(-1, 1)
     clf = CHAIDClassifier(max_depth=1).fit(X, y)
     probe = np.array([["purple"], ["red"]], dtype=object)
-    nodes = clf.apply(probe)
+    with pytest.warns(UserWarning, match="purple"):
+        nodes = clf.apply(probe)
+    clf.set_params(warn_unseen=False)
     assert nodes[0] == 0 and nodes[1] != 0
     np.testing.assert_allclose(clf.predict_proba(probe)[0], clf.tree_.proba[0])

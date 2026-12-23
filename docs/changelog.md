@@ -2,6 +2,28 @@
 
 All notable changes, one section per release ([semantic versioning](https://semver.org/)).
 
+## 0.1.1 (unreleased)
+
+### Added
+
+- Prediction warns when rows have values without training data in a predictor
+  the model splits on. The new parameter `warn_unseen` (default `True`) of all
+  four classes turns the warning off.
+
+### Changed
+
+- A model fitted on a DataFrame finds the columns of a new DataFrame by name,
+  in any order; column labels can be of any type. Text labels in another order
+  were an error before; labels that are not all text were read by position.
+- Duplicated column names of a DataFrame are an error, also in `fit`.
+- The error for missing or additional columns names them.
+
+### Changed results
+
+- Ordinal predictors that are numbers: a number not seen in training goes with
+  its lower neighbour (below the lowest: with the lowest) at prediction time.
+  Before, the row stopped at the split. Fitted trees are unchanged.
+
 ## 0.1.0 (2026-12-18)
 
 Initial version.

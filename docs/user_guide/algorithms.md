@@ -77,6 +77,37 @@ training, or seen in training but not at that node, stops the row at the
 node, which then gives its prediction. An ordinal category without data at a
 node goes with its lower neighbour, so ordinal groups stay intervals.
 
+New values are therefore handled by predictor type:
+
+- **continuous**: a value outside the training range goes to the lowest or
+  highest group;
+- **ordinal, numbers**: a new number goes with its lower neighbour (below the
+  lowest training value: with the lowest). A pandas ordered categorical has the
+  order it declares, so a category it did not declare in `fit` cannot be placed
+  and stops the row;
+- **ordinal, text**, and **nominal**: a new category stops the row;
+- **missing values**, when training had none: stop the row.
+
+Prediction warns when rows have such values in a predictor the model splits
+on. `warn_unseen=False` turns the warning off:
+
+```python
+>>> import warnings
+>>> import pandas as pd
+>>> from fastchaid import CHAIDClassifier
+>>> train = pd.DataFrame({"colour": ["red", "blue"] * 500})
+>>> clf = CHAIDClassifier().fit(train, train["colour"] == "red")
+>>> new = pd.DataFrame({"colour": ["red", "green"]})
+>>> with warnings.catch_warnings(record=True) as caught:
+...     warnings.simplefilter("always")
+...     nodes = clf.apply(new)
+>>> print(str(caught[0].message).split(". A row")[0])
+X has values without training data in 'colour' (1 row, e.g. 'green')
+>>> nodes.tolist()        # "green" stopped at the root, node 0
+[2, 0]
+
+```
+
 ## Chi-square importance (CSI)
 
 Each split contributes max(0, X^2 - df) / N to its predictor (continuous

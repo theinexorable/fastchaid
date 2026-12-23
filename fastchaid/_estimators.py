@@ -7,6 +7,7 @@ pipelines, GridSearchCV, cross_val_score) recognise the estimators.
 """
 
 import inspect
+import os
 import numbers
 import warnings
 
@@ -43,6 +44,7 @@ class _CHAIDBase:
 
     _target = None            # "nominal", "ordinal" or "continuous" (set per class)
     _estimator_type = None    # scikit-learn < 1.6 convention
+    warn_unseen = True        # for models saved by 0.1.0, which lack the parameter
 
     # -- parameters (scikit-learn convention: __init__ only stores them)
     @classmethod
@@ -105,6 +107,8 @@ class _CHAIDBase:
             _real(name, p[name], 0.0, 1.0, low_open=True)
         if not isinstance(p["resplit"], (bool, np.bool_)):
             raise TypeError(f"resplit must be True or False, got {p['resplit']!r}")
+        if not isinstance(p["warn_unseen"], (bool, np.bool_)):
+            raise TypeError(f"warn_unseen must be True or False, got {p['warn_unseen']!r}")
         if p["resplit"] and not p["alpha_split_merge"] < p["alpha_merge"]:
             raise ValueError("alpha_split_merge must be smaller than alpha_merge when "
                              "resplit=True (re-splitting must be stricter than merging)")
@@ -175,7 +179,8 @@ class _CHAIDBase:
                              "or a positive weight")
         encoder.fit(X, predictor_types=self.predictor_types, freq=f,
                     max_bins=self.max_bins, row_mask=usable)
-        codes = encoder.transform(X, check_names=False)
+        codes = encoder.transform(X)
+        encoder.mark_seen(codes if usable.all() else codes[:, usable])
         n_codes, kind, missing_code = encoder.arrays()
         self.encoder_ = encoder
         self.n_features_in_ = encoder.n_features
@@ -215,20 +220,33 @@ class _CHAIDBase:
         _reject_complex(cols)
         fitted_names = getattr(self, "feature_names_in_", None)
         has_names = from_df and all(isinstance(c, str) for c in X.columns)
+        if from_df and self.encoder_.from_dataframe:
+            return self._encoded(X)       # matches the columns by name
         if len(cols) != self.n_features_in_:
             raise ValueError(f"X has {len(cols)} features, but {type(self).__name__} is "
                              f"expecting {self.n_features_in_} features as input.")
-        if fitted_names is not None and has_names:
-            if list(fitted_names) != names:
-                raise ValueError("The feature names should match those that were passed "
-                                 "during fit.")
-        elif fitted_names is not None:
+        if fitted_names is not None:
             warnings.warn(f"X does not have valid feature names, but {type(self).__name__} "
                           "was fitted with feature names", UserWarning, stacklevel=3)
         elif has_names:
             warnings.warn(f"X has feature names, but {type(self).__name__} was fitted "
                           "without feature names", UserWarning, stacklevel=3)
-        return self.encoder_.transform(X, check_names=False)
+        return self._encoded(X)
+
+    def _encoded(self, X):
+        codes = self.encoder_.transform(X)
+        if self.warn_unseen:
+            used = np.unique(np.concatenate([t.feature for t in self._all_trees()]))
+            new = self.encoder_.new_values(X, codes, used[used >= 0])
+            if new:
+                more = f" and {len(new) - 5} more" if len(new) > 5 else ""
+                warnings.warn(
+                    f"X has values without training data in {', '.join(new[:5])}{more}. A row "
+                    "stops at a split on such a value and gets that node's prediction. "
+                    "(warn_unseen=False turns this warning off.)", UserWarning,
+                    skip_file_prefixes=(os.path.dirname(__file__),))
+        return codes
+
     # -- importances (section 11.4: read-only properties, results stored by fit)
     @property
     def feature_importance(self):
@@ -267,6 +285,9 @@ class _SingleTree(_CHAIDBase):
         return d, arrays
 
     # -- using the fitted tree
+    def _all_trees(self):
+        return [self.tree_]
+
     def apply(self, X):
         """Node where each row of X ends, as an int array.
 
@@ -429,6 +450,11 @@ class CHAIDClassifier(_ClassifierMixin, _SingleTree):
     n_jobs : int or None, default=-1
         Threads: -1 for all cores, None or 1 for none; small fits never start
         threads, and the tree is the same for every value.
+    warn_unseen : bool, default=True
+        Warn when predicting rows with values that had no training data
+        (including missing values, if there were none), in predictors the
+        tree splits on. Such a row stops at the split and gets that node's
+        prediction.
 
     Attributes
     ----------
@@ -464,7 +490,8 @@ class CHAIDClassifier(_ClassifierMixin, _SingleTree):
     def __init__(self, target="nominal", *, method="chaid", compat="kass", alpha_merge=0.05,
                  alpha_split=0.05, resplit=False, alpha_split_merge=0.049, min_parent=100,
                  min_child=50, max_depth=5, max_nodes=1000, chi2="pearson", scores=None,
-                 epsilon=0.001, max_iterations=100, max_bins=10, predictor_types=None, n_jobs=-1):
+                 epsilon=0.001, max_iterations=100, max_bins=10, predictor_types=None, n_jobs=-1,
+                 warn_unseen=True):
         self.target = target
         self.method = method
         self.compat = compat
@@ -483,6 +510,7 @@ class CHAIDClassifier(_ClassifierMixin, _SingleTree):
         self.max_bins = max_bins
         self.predictor_types = predictor_types
         self.n_jobs = n_jobs
+        self.warn_unseen = warn_unseen
 
     def fit(self, X, y, sample_weight=None, case_weight=None):
         """Grows the tree.
@@ -491,6 +519,7 @@ class CHAIDClassifier(_ClassifierMixin, _SingleTree):
         ----------
         X : array-like or DataFrame of shape (n_samples, n_features)
             Predictors; missing values (NaN, None, pd.NA) are allowed.
+            The column names of a DataFrame must be unique.
         y : array-like of shape (n_samples,)
             Class labels; rows with a missing label are not used.
         sample_weight : array-like of shape (n_samples,), default=None
@@ -562,6 +591,11 @@ class CHAIDRegressor(_RegressorMixin, _SingleTree):
     n_jobs : int or None, default=-1
         Threads: -1 for all cores, None or 1 for none; small fits never start
         threads, and the tree is the same for every value.
+    warn_unseen : bool, default=True
+        Warn when predicting rows with values that had no training data
+        (including missing values, if there were none), in predictors the
+        tree splits on. Such a row stops at the split and gets that node's
+        prediction.
 
     Attributes
     ----------
@@ -590,7 +624,7 @@ class CHAIDRegressor(_RegressorMixin, _SingleTree):
     def __init__(self, *, method="chaid", compat="kass", alpha_merge=0.05, alpha_split=0.05,
                  resplit=False, alpha_split_merge=0.049, min_parent=100, min_child=50,
                  max_depth=5, max_nodes=1000, epsilon=0.001, max_iterations=100, max_bins=10,
-                 predictor_types=None, n_jobs=-1):
+                 predictor_types=None, n_jobs=-1, warn_unseen=True):
         self.method = method
         self.compat = compat
         self.alpha_merge = alpha_merge
@@ -606,6 +640,7 @@ class CHAIDRegressor(_RegressorMixin, _SingleTree):
         self.max_bins = max_bins
         self.predictor_types = predictor_types
         self.n_jobs = n_jobs
+        self.warn_unseen = warn_unseen
 
     def fit(self, X, y, sample_weight=None, case_weight=None):
         """Grows the tree.
@@ -614,6 +649,7 @@ class CHAIDRegressor(_RegressorMixin, _SingleTree):
         ----------
         X : array-like or DataFrame of shape (n_samples, n_features)
             Predictors; missing values (NaN, None, pd.NA) are allowed.
+            The column names of a DataFrame must be unique.
         y : array-like of shape (n_samples,)
             Target values; rows with a missing value are not used.
         sample_weight : array-like of shape (n_samples,), default=None

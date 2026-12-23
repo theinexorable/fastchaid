@@ -7,7 +7,7 @@ requires = [
 
 [project]
 name = "fastchaid"
-version = "0.1.0"
+version = "0.1.1"
 description = "Fast CHAID decision trees and CHAID ensembles with a scikit-learn compatible API"
 readme = "README.md"
 license = "BSD-3-Clause"

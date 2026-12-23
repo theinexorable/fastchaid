@@ -1,6 +1,8 @@
 """pandas input (design record, section 4a). Step 5: encoding; later steps add
 fit / predict with pandas objects."""
 
+import pickle
+
 import numpy as np
 import pytest
 
@@ -58,8 +60,23 @@ def test_string_dtype_and_unseen_values():
 
 def test_column_names_must_match():
     enc = E.Encoder().fit(frame())
-    with pytest.raises(ValueError, match="feature names"):
+    with pytest.raises(ValueError, match="feature names.*Missing: 'value'.*in fit: 'other'"):
         enc.transform(frame().rename(columns={"value": "other"}))
+
+
+def test_columns_are_matched_by_name():
+    df = frame()
+    enc = E.Encoder().fit(df)
+    assert np.array_equal(enc.transform(df[list(reversed(df.columns))]), enc.transform(df))
+
+
+def test_duplicated_column_names_are_an_error():
+    df = frame()
+    twice = pd.concat([df, df[["value"]]], axis=1)
+    with pytest.raises(ValueError, match="duplicated column names.*'value'"):
+        E.Encoder().fit(twice)
+    with pytest.raises(ValueError, match="duplicated column names.*'value'"):
+        E.Encoder().fit(df).transform(twice)
 
 
 def test_ordered_categorical_target_keeps_its_order():
@@ -117,12 +134,109 @@ def test_estimator_with_a_dataframe():
     assert isinstance(pred, pd.Series) and pred.index.equals(X.index)
     frame_ = clf.to_frame()
     assert len(frame_) == clf.node_count
-    with pytest.raises(ValueError, match="feature names"):
-        clf.predict(X[list(reversed(X.columns))])
     with pytest.warns(UserWarning, match="feature names"):
         clf.predict(X.to_numpy())
     reg = CHAIDRegressor().fit(X, X["amount"] * 2)
     assert reg.score(X, X["amount"] * 2) > 0.8
+
+
+def all_estimators():
+    import fastchaid
+    import fastchaid.ensemble as fce
+
+    return [
+        pytest.param(fastchaid.CHAIDClassifier(), id="CHAIDClassifier"),
+        pytest.param(fastchaid.CHAIDRegressor(), id="CHAIDRegressor"),
+        pytest.param(fce.CHAIDClassifier(n_estimators=3), id="ensemble.CHAIDClassifier-bagging"),
+        pytest.param(fce.CHAIDClassifier(ensemble="boosting", n_estimators=3),
+                     id="ensemble.CHAIDClassifier-boosting"),
+        pytest.param(fce.CHAIDRegressor(n_estimators=3), id="ensemble.CHAIDRegressor-bagging"),
+        pytest.param(fce.CHAIDRegressor(ensemble="boosting", n_estimators=3),
+                     id="ensemble.CHAIDRegressor-boosting"),
+    ]
+
+
+def two_columns(model, n=1000):
+    """Two columns of the same type; the target depends on the first only."""
+    rng = np.random.default_rng(1)
+    X = pd.DataFrame({"a": rng.integers(0, 2, n), "b": rng.integers(0, 2, n)}, dtype=float)
+    y = X["a"] if "Regressor" in type(model).__name__ else X["a"].astype(int)
+    return X, y
+
+
+@pytest.mark.parametrize("model", all_estimators())
+def test_dataframe_columns_are_matched_by_name(model):
+    X, y = two_columns(model)
+    model.fit(X, y)
+    swapped = X[["b", "a"]]
+    for method in ("predict", "predict_proba", "predict_confidence", "apply"):
+        if hasattr(model, method):
+            assert np.array_equal(getattr(model, method)(swapped), getattr(model, method)(X))
+    assert model.score(swapped, y) == model.score(X, y) > 0.99
+
+
+LABELS = {
+    "numbers": [0, 1],
+    "floats and NaN": [0.5, np.nan],
+    "number and text": [1, "1"],
+    "dates": list(pd.to_datetime(["2026-01-01", "2026-02-01"])),
+    "MultiIndex": pd.MultiIndex.from_tuples([("x", 1), ("x", 2)]),
+    "categorical": pd.CategoricalIndex(["p", "q"]),
+}
+
+
+@pytest.mark.parametrize("labels", LABELS.values(), ids=LABELS.keys())
+@pytest.mark.parametrize("model", all_estimators())
+def test_column_labels_of_any_type_are_matched(model, labels):
+    X, y = two_columns(model)
+    X.columns = labels
+    model.fit(X, y)
+    model = pickle.loads(pickle.dumps(model))
+    swapped = X.iloc[:, [1, 0]]
+    assert np.array_equal(model.predict(swapped), model.predict(X))
+    assert model.score(swapped, y) > 0.99
+    with pytest.raises(ValueError, match="feature names.*Missing"):
+        model.predict(X.iloc[:, [0]])
+    with pytest.raises(ValueError, match="feature names.*Not seen in fit: 'other'"):
+        model.predict(X.set_axis([X.columns[0], "other"], axis=1))
+    with pytest.raises(ValueError, match="duplicated column names"):
+        model.predict(X.iloc[:, [0, 1, 0]])
+
+
+def test_numbers_and_text_are_different_names():
+    X, y = two_columns(None)
+    X.columns = [0, 1]
+    enc = E.Encoder().fit(X)
+    with pytest.raises(ValueError, match="Missing: 0, 1. Not seen in fit: '0', '1'"):
+        enc.transform(X.set_axis(["0", "1"], axis=1))
+
+
+@pytest.mark.parametrize("model", all_estimators())
+def test_array_columns_are_read_by_position(model):
+    X, y = two_columns(model)
+    swapped = X[["b", "a"]]
+    # fitted on an array: no names to check, so the second column is read as the first
+    model.fit(X.to_numpy(), y)
+    expected = model.predict(X.to_numpy())
+    assert np.mean(model.predict(swapped.to_numpy()) == expected) < 0.7
+    # fitted on a DataFrame: the same, with a warning
+    model.fit(X, y)
+    with pytest.warns(UserWarning, match="does not have valid feature names"):
+        assert np.mean(model.predict(swapped.to_numpy()) == expected) < 0.7
+
+
+@pytest.mark.parametrize("model", all_estimators())
+def test_wrong_or_duplicated_column_names(model):
+    X, y = two_columns(model)
+    model.fit(X, y)
+    with pytest.raises(ValueError, match="feature names.*Missing: 'b'"):
+        model.predict(X[["a"]])
+    with pytest.raises(ValueError, match="feature names.*Not seen in fit: 'c'"):
+        model.predict(X.assign(c=0.0))
+    with pytest.raises(ValueError, match="duplicated column names.*'a'"):
+        model.predict(X[["a", "b", "a"]])
+    with pytest.raises(ValueError, match="duplicated column names.*'a'"):
+        model.fit(X[["a", "b", "a"]], y)
 
 
 def test_ordered_categorical_target():
