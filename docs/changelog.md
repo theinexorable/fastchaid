@@ -2,7 +2,7 @@
 
 All notable changes, one section per release ([semantic versioning](https://semver.org/)).
 
-## 0.1.1 (unreleased)
+## 0.1.1 (2026-12-23)
 
 ### Added
 
