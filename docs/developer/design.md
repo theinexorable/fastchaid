@@ -757,7 +757,7 @@ Same machine class (cloud workspace, 2 cores, Linux, Python 3.13.18), same data,
 - **Prebuilt wheels: Windows x64; Linux x64 and Linux ARM** (manylinux, built natively on GitHub's x64 and ARM runners; musllinux is skipped). **No macOS wheels:** macOS users install from the source archive, which needs a C compiler (Apple's command-line tools).
 - **Python builds:** CPython 3.12, 3.13, 3.14 and free-threaded 3.14t with cibuildwheel 4, which runs the test suite against each wheel; free-threaded 3.13t with cibuildwheel 3.x (cibuildwheel 4 dropped it), built without its test run because there are no scipy wheels for 3.13t. cibuildwheel 3.4.1, the last 3.x release, deprecated these 3.13t builds and warns at every run; removing the `cpython-freethreading` setting would stop them. **The owner decided to keep the 3.13t wheels, with the warning (17 Dec 2026).** 3.15 once final (section 1b).
 - **Publishing: PyPI Trusted Publishing** (chosen by the owner, 16 Dec 2026): PyPI trusts the workflow itself, so no token is stored anywhere. PyPI's trusted-publisher settings: project `fastchaid`, owner `theinexorable`, repository `fastchaid`, workflow `release.yml`, environment `pypi`. PyPI then accepts uploads only from the workflow's `publish` job, which runs in the `pypi` environment.
-- **GitHub environment `pypi`:** on GitHub's Free plan, environments (and their required reviewers) can be configured only for public repositories. While the repository is private, the safeguard is the version tag, which only the owner can push. The owner plans to make the repository public before the first release; the environment then gets the owner as required reviewer ("Prevent self-review" off, as he is the only maintainer) and allows only tags matching `[0-9]*` (tags that start with a digit).
+- **GitHub environment `pypi`:** the repository is public since 17 Dec 2026. The environment has the owner as required reviewer ("Prevent self-review" off, as he is the only maintainer) and allows only tags matching `[0-9]*` (tags that start with a digit).
 - **Owner's rule:** nothing is uploaded to PyPI or TestPyPI, tagged or released without his explicit approval.
 - **Consequences (applied to the sections concerned):** macOS is source-only (section 4); the dispatch thresholds are measured on Windows and Linux, and macOS uses the Linux values (sections 8, 9.4); the docs safeguard is a checklist step (section 9.5).
 - **Superseded (15 Dec 2026 plan):** local releases with `twine` from the owner's machine, Linux wheels through Docker, and a TestPyPI dry run.
@@ -768,12 +768,11 @@ Same machine class (cloud workspace, 2 cores, Linux, Python 3.13.18), same data,
 3. Run the benchmarks (`pytest --benchmark`); regenerate `docs/performance.md`; check for slowdowns against the previous release.
 4. Build the docs with warnings treated as errors.
 5. Run the release workflow by hand (build only); check that every wheel built and passed its tests, and that the source archive passed `twine check`.
-6. **Only with the owner's explicit approval:** tag the release commit with the version exactly (e.g. `0.1.0`) and push the tag; the workflow builds, tests and publishes (after the owner's approval in the `pypi` environment once the repository is public).
+6. **Only with the owner's explicit approval:** tag the release commit with the version exactly (e.g. `0.1.0`) and push the tag; the workflow builds, tests and publishes (after the owner's approval in the `pypi` environment).
 7. Install from PyPI in a clean environment and import it.
 
 ---
 
 ## Open items
-- **Before the first release (owner's decisions):** repository visibility (PyPI's links point to the private repository; the owner plans to make it public); development-status classifier ("2 - Pre-Alpha" now, "3 - Alpha" usual for a first tested release); the "Operating System :: MacOS" classifier (never built or tested on macOS, no macOS wheels); the free-threading classifier level; an optional `Private :: Do Not Upload` classifier as a guard against an accidental upload.
 - **SPSS default size limits (section 3b):** SPSS Modeler may express the minimum parent and child sizes as percentages of the sample (2% / 1%) rather than 100 / 50 cases. Unverified.
 - **Known gaps:** the 3.13t wheels are built without their test run; no hosted documentation site; with pandas input, encoding dominates prediction time (section 12.6).
