@@ -53,6 +53,7 @@ Methods are "CHAID" and "Exhaustive CHAID". There is no separate "kass" method.
 - A node is not split when it is at `max_depth`, has fewer rows (sum of frequency weights) than `min_parent`, is pure (one class; continuous target: no variation), or no predictor gives two groups; child sizes are enforced by the merging step (`min_child`). The reason is stored per node.
 - Nodes are grown breadth first (node numbers are breadth-first numbers). A split that would take the tree past `max_nodes` is not made, and growing continues with the next node; growing level by level in parallel (step 7) gives the same tree.
 - Routing (also at prediction time): a code with training data at the node goes to its group's child. An ordinal category without data at that node goes to its lower neighbour's group (else its upper neighbour's), so ordinal groups stay intervals. Any other code without data at the node (a nominal category, the missing code, a category met only at prediction time) stops at that node, and the row gets that node's prediction.
+- **New values at prediction time (Agreed, 23 Dec 2026):** a new number of an ordinal predictor goes with its lower neighbour (below the lowest training value: with the lowest), instead of stopping; the declared order of a pandas ordered categorical is not extended, so a category not declared in `fit` still stops the row, as does new text. Prediction warns about values without training data in predictors the model splits on. As built (Proposed: the name, the default and the wording): parameter `warn_unseen=True` of all four classes; False turns the warning off.
 - Class probabilities of a node come from its case- and frequency-weighted class counts; the predicted class is the most probable (ties to the lower class). A continuous target's node prediction is its case- and frequency-weighted mean.
 - Speed (one thread, 200,000 rows, 20 predictors of 10 categories): about 0.13 s for a nominal target, 0.8 s for a continuous one.
 
@@ -115,7 +116,8 @@ A parameter selects how the two algorithm differences between the sources are ha
 CHAIDClassifier(target="nominal", *, method="chaid", compat="kass", alpha_merge=0.05,
                 alpha_split=0.05, resplit=False, alpha_split_merge=0.049, min_parent=100,
                 min_child=50, max_depth=5, max_nodes=1000, chi2="pearson", scores=None,
-                epsilon=0.001, max_iterations=100, max_bins=10, predictor_types=None, n_jobs=-1)
+                epsilon=0.001, max_iterations=100, max_bins=10, predictor_types=None, n_jobs=-1,
+                warn_unseen=True)
 CHAIDRegressor(*, method=..., ... the same without target, chi2 and scores)
 fit(X, y, sample_weight=None, case_weight=None)
 ```
@@ -150,7 +152,7 @@ pandas is **optional but first-class**: with pandas installed, the library works
 - Every predictor becomes uint16 codes: one per category, then `missing_code` (= number of categories) and `unseen_code` (= missing_code + 1). Up to 65,533 categories per predictor.
 - Default predictor type (as SPSS measurement levels): numeric columns are continuous, ordered pandas categoricals ordinal, everything else (strings, booleans, unordered categoricals) nominal; date/time columns are refused. `predictor_types` (a list, or a dict by column name) overrides.
 - Continuous predictors are binned once, before growing, with the SPSS rule (k = 10) using **frequency weights** (case weights do not count rows); they then behave as ordinal predictors whose missing code is the floating category.
-- Categories met only at prediction time get `unseen_code`; the row stops at the first node that splits on that predictor and takes that node's prediction (section 2, "Tree growing").
+- Categories met only at prediction time get `unseen_code` (except new numbers of an ordinal predictor, section 2); the row stops at the first node that splits on that predictor and takes that node's prediction (section 2, "Tree growing").
 - Rows used in fitting (SPSS "Blank Handling"): target present, at least one predictor present, frequency and case weights present and positive.
 
 ## 5. Performance backend: Agreed

@@ -89,6 +89,13 @@ def _is_missing_scalar(v):
     return False
 
 
+def _float_or_nan(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return np.nan
+
+
 def isna(col):
     """Boolean mask of missing values (None, NaN, pd.NA, NaT)."""
     if is_series(col):
@@ -203,6 +210,11 @@ def spss_bin_cuts(values, weights, max_bins=10):
 class ColumnEncoder:
     """Codes of one predictor; fitted on the training rows."""
 
+    # Ordinal categories that are numbers in increasing order (not the declared
+    # order of a pandas categorical): new numbers are placed by their order.
+    # False in models saved by version 0.1.0.
+    _by_value = False
+
     def __init__(self, name, ptype):
         if ptype not in PREDICTOR_TYPES:
             raise ValueError(f"predictor {name!r}: type must be one of {PREDICTOR_TYPES}, got {ptype!r}")
@@ -268,6 +280,8 @@ class ColumnEncoder:
                              f"at most {MAX_CATEGORIES} are supported")
         self.categories = np.asarray(cats, dtype=object)
         self._build_lookup()
+        declared = is_series(col) and isinstance(col.dtype, pd.CategoricalDtype)
+        self._by_value = self.type == ORDINAL and self._numeric and not declared
         return self
 
     def _as_float(self, col, present):
@@ -330,6 +344,15 @@ class ColumnEncoder:
                 vals = np.asarray(values, dtype=float)
             except (TypeError, ValueError):
                 vals = None
+                if self._by_value:       # some values are not numbers: one by one
+                    vals = np.fromiter((_float_or_nan(v) for v in values), dtype=float,
+                                       count=len(values))
+            if vals is not None and self._by_value:
+                # a new number takes the code of its lower neighbour (below the
+                # lowest category: of the lowest), as the trees do for a
+                # category without data at a node
+                pos = np.searchsorted(sorted_cats, vals, side="right") - 1
+                return np.where(np.isnan(vals), self.unseen_code, order[np.maximum(pos, 0)])
             if vals is not None:
                 pos = np.searchsorted(sorted_cats, vals)
                 pos_c = np.minimum(pos, len(sorted_cats) - 1)
@@ -356,6 +379,8 @@ class Encoder:
     # DataFrame.columns as passed to fit, whatever the labels are; None after
     # fitting on an array, and in models saved by version 0.1.0
     column_labels = None
+    # per predictor: which codes had training data; None in models saved by 0.1.0
+    seen = None
 
     def fit(self, X, predictor_types=None, freq=None, max_bins=10, row_mask=None):
         names, cols, n, from_df = columns_of(X)
@@ -387,6 +412,13 @@ class Encoder:
         """Codes of X, one row per predictor in the order of fit. If the
         encoder was fitted on a DataFrame, the columns of a DataFrame are found
         by name; otherwise columns go by position."""
+        cols, n = self._columns_in_fit_order(X)
+        codes = np.empty((self.n_features, n), dtype=np.uint16)
+        for j, (enc, col) in enumerate(zip(self.columns, cols)):
+            codes[j] = enc.transform(col)
+        return codes
+
+    def _columns_in_fit_order(self, X):
         names, cols, n, from_df = columns_of(X)
         if from_df and self.from_dataframe:
             if self.column_labels is None:      # saved by 0.1.0: names as text only
@@ -397,10 +429,43 @@ class Encoder:
         if len(cols) != self.n_features:
             raise ValueError(f"X has {len(cols)} features, but the model was fitted with "
                              f"{self.n_features}")
-        codes = np.empty((self.n_features, n), dtype=np.uint16)
-        for j, (enc, col) in enumerate(zip(self.columns, cols)):
-            codes[j] = enc.transform(col)
-        return codes
+        return cols, n
+
+    def mark_seen(self, codes):
+        """Records which codes occur in the training rows."""
+        self.seen = []
+        for enc, c in zip(self.columns, codes):
+            seen = np.zeros(enc.n_codes, dtype=bool)
+            seen[c] = True
+            self.seen.append(seen)
+
+    def new_values(self, X, codes, predictors):
+        """Values of the given predictors that had no training data and that no
+        split can place, as text: "'colour' (3 rows, e.g. 'green')"."""
+        if self.seen is None:
+            return []
+        out, cols = [], None
+        for j in predictors:
+            enc = self.columns[j]
+            new = ~self.seen[j]
+            if enc.kind == KIND_ORDINAL:       # placed next to a neighbour
+                new[:enc.n_categories] = False
+            hit = new[codes[j]]
+            count = int(hit.sum())
+            if not count:
+                continue
+            cols = self._columns_in_fit_order(X)[0] if cols is None else cols
+            missing = codes[j] == enc.missing_code
+            valued = np.flatnonzero(hit & ~missing)
+            if len(valued):
+                example = _object_values(_take(cols[j], np.arange(len(hit)) == valued[0]))[0]
+                example = example.item() if isinstance(example, np.generic) else example
+                what = f"e.g. {example!r}"
+            else:
+                what = "missing"
+            label = enc.name if self.column_labels is None else self.column_labels[j]
+            out.append(f"{label!r} ({count} row{'s' if count > 1 else ''}, {what})")
+        return out
 
     def arrays(self):
         """Per-predictor arrays for the compiled code: n_codes, kind, missing_code."""

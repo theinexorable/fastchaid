@@ -89,7 +89,8 @@ def test_ordinal_numeric_codes():
     col = np.array([3, 1, 2, 2, 10])
     enc.fit(col, E.isna(col), np.ones(5), 10)
     assert list(enc.categories) == [1, 2, 3, 10]
-    assert list(enc.transform(np.array([10, 1, 7]))) == [3, 0, enc.unseen_code]
+    # new numbers go with their lower neighbour, below the lowest with the lowest
+    assert list(enc.transform(np.array([10, 1, 7, 0, 11]))) == [3, 0, 2, 0, 3]
 
 
 def test_default_types_numpy():

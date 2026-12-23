@@ -219,6 +219,9 @@ class _EnsembleBase(_CHAIDBase):
         parts = self._run_blocks(codes, lambda nodes, i, s, e: nodes)
         return np.concatenate(parts, axis=1).T
 
+    def _all_trees(self):
+        return self.trees_
+
     # -- exports, per tree
     def _tree(self, tree):
         self._check_fitted()
@@ -319,6 +322,11 @@ class CHAIDClassifier(_ClassifierMixin, _EnsembleBase):
     n_jobs : int or None, default=-1
         Threads: -1 for all cores, None or 1 for none; small fits never start
         threads, and the tree is the same for every value.
+    warn_unseen : bool, default=True
+        Warn when predicting rows with values that had no training data
+        (including missing values, if there were none), in predictors the
+        trees splits on. Such a row stops at the split and gets that node's
+        prediction.
 
     ensemble : {"bagging", "boosting"} or None, default=None
         Ensemble type; None (with ``ensemble_method`` and ``goal`` also None)
@@ -392,8 +400,8 @@ class CHAIDClassifier(_ClassifierMixin, _EnsembleBase):
                  alpha_split=0.05, resplit=False, alpha_split_merge=0.049, min_parent=100,
                  min_child=50, max_depth=5, max_nodes=1000, chi2="pearson", scores=None,
                  epsilon=0.001, max_iterations=100, max_bins=10, predictor_types=None,
-                 n_jobs=-1, ensemble=None, ensemble_method=None, goal=None, n_estimators=None,
-                 max_features=None, feature_scope="tree", combining_rule=None,
+                 n_jobs=-1, warn_unseen=True, ensemble=None, ensemble_method=None, goal=None,
+                 n_estimators=None, max_features=None, feature_scope="tree", combining_rule=None,
                  out_of_bag=False, random_state=666, seed=None):
         self.target = target
         self.method = method
@@ -413,6 +421,7 @@ class CHAIDClassifier(_ClassifierMixin, _EnsembleBase):
         self.max_bins = max_bins
         self.predictor_types = predictor_types
         self.n_jobs = n_jobs
+        self.warn_unseen = warn_unseen
         self.ensemble = ensemble
         self.ensemble_method = ensemble_method
         self.goal = goal
@@ -495,6 +504,11 @@ class CHAIDRegressor(_RegressorMixin, _EnsembleBase):
     n_jobs : int or None, default=-1
         Threads: -1 for all cores, None or 1 for none; small fits never start
         threads, and the tree is the same for every value.
+    warn_unseen : bool, default=True
+        Warn when predicting rows with values that had no training data
+        (including missing values, if there were none), in predictors the
+        trees splits on. Such a row stops at the split and gets that node's
+        prediction.
 
     ensemble : {"bagging", "boosting"} or None, default=None
         Ensemble type; None (with ``ensemble_method`` and ``goal`` also None)
@@ -563,8 +577,8 @@ class CHAIDRegressor(_RegressorMixin, _EnsembleBase):
     def __init__(self, *, method="chaid", compat="kass", alpha_merge=0.05, alpha_split=0.05,
                  resplit=False, alpha_split_merge=0.049, min_parent=100, min_child=50,
                  max_depth=5, max_nodes=1000, epsilon=0.001, max_iterations=100, max_bins=10,
-                 predictor_types=None, n_jobs=-1, ensemble=None, ensemble_method=None,
-                 goal=None, n_estimators=None, max_features=None, feature_scope="tree",
+                 predictor_types=None, n_jobs=-1, warn_unseen=True, ensemble=None,
+                 ensemble_method=None, goal=None, n_estimators=None, max_features=None, feature_scope="tree",
                  combining_rule=None, out_of_bag=False, random_state=666, seed=None):
         self.method = method
         self.compat = compat
@@ -581,6 +595,7 @@ class CHAIDRegressor(_RegressorMixin, _EnsembleBase):
         self.max_bins = max_bins
         self.predictor_types = predictor_types
         self.n_jobs = n_jobs
+        self.warn_unseen = warn_unseen
         self.ensemble = ensemble
         self.ensemble_method = ensemble_method
         self.goal = goal
