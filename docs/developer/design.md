@@ -2,25 +2,33 @@
 
 Running record of decisions for the new CHAID library, **fastchaid** (restart of 10 Dec 2026), for the future documentation. Each entry gives the decision, the reason, and its status.
 
-Status key: **Agreed** = confirmed by the project owner · **Proposed** = suggested, not yet explicitly confirmed · **Open** = still to decide.
+Status: a section with a "Last changed" date is confirmed by the project owner, except parts marked **Proposed** or **Open**; other sections without a label record background, measurements or how something was built. "Last changed" is the last edit of the section's content, not necessarily a new decision. **Proposed** = suggested, not yet explicitly confirmed · **Open** = still to decide.
 
 ---
 
-## 1. Purpose: Agreed
+## 1. Purpose
+*(Last changed: 16 Dec 2026)*
+
 A **reusable library**: an installable, documented Python package for use in other projects. It provides single CHAID trees and, from the first version, ensembles of CHAID trees: bagging (with optional random predictor subsets) and boosting (section 10).
 
-## 1a. Name: Agreed
+## 1a. Name
+*(Last changed: 10 Dec 2026)*
+
 - **Distribution and import name: `fastchaid`** (`pip install fastchaid`, `import fastchaid`). The name signals the compiled backend.
 - Checked on 10 Dec 2026: `fastchaid`, `fast-chaid` and `fast_chaid` are all free on PyPI.
 - Why not `chaid`: the existing PyPI package `CHAID` (Rambatino) already owns the name (PyPI names ignore case). Its import folder `CHAID` would also collide with a `chaid` folder on case-insensitive file systems (Windows, macOS).
 - Repository layout: see section 9.
 
-## 1b. Supported Python versions: Agreed
+## 1b. Supported Python versions
+*(Last changed: 14 Dec 2026)*
+
 - **Python 3.12 and newer.** Wheels for 3.12, 3.13 and 3.14, plus 3.15 once it is final; free-threaded builds from 3.13t.
 - 3.11 dropped: security-fixes-only until Oct 2027, and one fewer wheel per platform.
 - Notes: on 3.12, `n_jobs=-1` uses `os.cpu_count()` (`os.process_cpu_count()` exists from 3.13).
 
-## 2. Algorithms: Agreed
+## 2. Algorithms
+*(Last changed: 23 Dec 2026)*
+
 The **full SPSS-style family**:
 - CHAID following **Kass (1980)**. Where the paper and the IBM SPSS Modeler guide differ in the *algorithm*, the paper takes priority by default; an SPSS-compatibility switch is available (section 3c). Default parameter values follow SPSS (section 3b).
 - Exhaustive CHAID (Biggs, de Ville & Suen, 1991).
@@ -53,15 +61,19 @@ Methods are "CHAID" and "Exhaustive CHAID". There is no separate "kass" method.
 - A node is not split when it is at `max_depth`, has fewer rows (sum of frequency weights) than `min_parent`, is pure (one class; continuous target: no variation), or no predictor gives two groups; child sizes are enforced by the merging step (`min_child`). The reason is stored per node.
 - Nodes are grown breadth first (node numbers are breadth-first numbers). A split that would take the tree past `max_nodes` is not made, and growing continues with the next node; growing level by level in parallel (step 7) gives the same tree.
 - Routing (also at prediction time): a code with training data at the node goes to its group's child. An ordinal category without data at that node goes to its lower neighbour's group (else its upper neighbour's), so ordinal groups stay intervals. Any other code without data at the node (a nominal category, the missing code, a category met only at prediction time) stops at that node, and the row gets that node's prediction.
-- **New values at prediction time (Agreed, 23 Dec 2026):** a new number of an ordinal predictor goes with its lower neighbour (below the lowest training value: with the lowest), instead of stopping; the declared order of a pandas ordered categorical is not extended, so a category not declared in `fit` still stops the row, as does new text. Prediction warns about values without training data in predictors the model splits on. As built (Proposed: the name, the default and the wording): parameter `warn_unseen=True` of all four classes; False turns the warning off.
+- **New values at prediction time (23 Dec 2026):** a new number of an ordinal predictor goes with its lower neighbour (below the lowest training value: with the lowest), instead of stopping; the declared order of a pandas ordered categorical is not extended, so a category not declared in `fit` still stops the row, as does new text. Prediction warns about values without training data in predictors the model splits on. As built (Proposed: the name, the default and the wording): parameter `warn_unseen=True` of all four classes; False turns the warning off.
 - Class probabilities of a node come from its case- and frequency-weighted class counts; the predicted class is the most probable (ties to the lower class). A continuous target's node prediction is its case- and frequency-weighted mean.
 - Speed (one thread, 200,000 rows, 20 predictors of 10 categories): about 0.13 s for a nominal target, 0.8 s for a continuous one.
 
-## 3. Public API: Agreed
+## 3. Public API
+*(Last changed: 14 Dec 2026)*
+
 Estimators follow the **scikit-learn interface**: fit / predict / predict_proba, get_params / set_params, and use in pipelines, GridSearchCV and clone().
 - The interface is implemented directly rather than by inheriting `sklearn.base.BaseEstimator`, so scikit-learn is **optional**: integration works whenever it is installed. scikit-learn's estimator checks run in the test suite.
 
-## 3a. Estimator classes: Agreed
+## 3a. Estimator classes
+*(Last changed: 14 Dec 2026)*
+
 **Single trees** (top level):
 - **`fastchaid.CHAIDClassifier`**: nominal and ordinal targets, chosen with `target="nominal"` (default) or `target="ordinal"`. Ordinal is a classifier option because it predicts a class and is scored like one.
 - **`fastchaid.CHAIDRegressor`**: continuous target (ANOVA F tests).
@@ -83,7 +95,9 @@ from fastchaid.ensemble import CHAIDClassifier   # an ensemble of CHAID trees
 - Classifier / regressor split: scikit-learn tools (`cross_val_score`, `GridSearchCV`, ...) choose their default scoring, and how they split data for cross-validation, from whether an estimator is a classifier or a regressor.
 - Rejected for the target types: three classes (a separate ordinal class adds no tool behaviour); one class with a `target_type` (tools couldn't tell classifier from regressor).
 
-## 3b. Default parameter values: Agreed (SPSS defaults)
+## 3b. Default parameter values (SPSS defaults)
+*(Last changed: 14 Dec 2026)*
+
 A plain `CHAIDClassifier()` / `CHAIDRegressor()` uses the **IBM SPSS Modeler default parameter values**:
 
 | Setting | Default |
@@ -100,7 +114,9 @@ A plain `CHAIDClassifier()` / `CHAIDRegressor()` uses the **IBM SPSS Modeler def
 - The defaults only concern parameter values. The *algorithm* follows Kass by default where the sources differ, so trees can still differ from SPSS output unless the compatibility switch (section 3c) is set.
 - Ensemble defaults: section 10.5.
 
-## 3c. Kass / SPSS compatibility switch: Agreed
+## 3c. Kass / SPSS compatibility switch
+*(Last changed: 14 Dec 2026)*
+
 A parameter selects how the two algorithm differences between the sources are handled, e.g. `compat="kass"` (**default**) or `compat="spss"`. The parameter name is to be fixed with the API.
 
 | Difference | `"kass"` (default) | `"spss"` |
@@ -129,20 +145,24 @@ fit(X, y, sample_weight=None, case_weight=None)
 - A float target with non-integer values given to the classifier is an error that points to the regressor (scikit-learn's "Unknown label type" convention).
 - scikit-learn's estimator checks (1.10) all pass for the classifier (nominal, ordinal, exhaustive / spss) and the regressor, run with small size limits (`min_parent=2, min_child=1`) because the SPSS defaults do not split the checks' tiny datasets.
 
-## 4. Dependencies: Agreed
+## 4. Dependencies
+*(Last changed: 15 Dec 2026)*
+
 - **Runtime (required):** numpy only.
 - **Optional, fully supported when installed:** pandas (section 4a), scikit-learn (ecosystem integration).
 - **Build only:** meson-python (with Meson and Ninja), Cython, numpy headers, and a C compiler (section 9.6). Users on Windows x64 and Linux (x64, ARM) install prebuilt wheels and need no compiler; macOS users install from source, which needs Apple's command-line compiler tools (section 13.3).
 - **Tests only:** pytest, scipy and mpmath (reference values; mpmath gives 50-digit values far in the tail), scikit-learn, pandas.
 - **Docs only:** Zensical (pinned version) and mkdocstrings-python (section 9.5).
 
-## 4a. pandas support: Agreed
+## 4a. pandas support
+*(Last changed: 23 Dec 2026)*
+
 pandas is **optional but first-class**: with pandas installed, the library works natively with pandas objects. Without it, NumPy input works through a separate (small) input path.
 - **Input:** `fit` / `predict` accept DataFrames and Series, and column names become the feature names. pandas types are recognised:
   - categorical columns: ordered ones become ordinal predictors, unordered ones nominal;
   - pandas 3 string columns;
   - nullable types (`Int64`, `boolean`) and `pd.NA`, all treated as missing.
-- **Column order (Agreed, 23 Dec 2026):** a model fitted on a DataFrame matches the columns of a new DataFrame **by name**, in any order. The labels of `DataFrame.columns` are saved as they are, whatever their type (text, numbers, dates, ...), and matched as they are. Missing, additional or duplicated column names are an error (duplicates also in `fit`). Arrays have no names and are read by position. Version 0.1.0 rejected reordered DataFrames, following scikit-learn's convention.
+- **Column order (23 Dec 2026):** a model fitted on a DataFrame matches the columns of a new DataFrame **by name**, in any order. The labels of `DataFrame.columns` are saved as they are, whatever their type (text, numbers, dates, ...), and matched as they are. Missing, additional or duplicated column names are an error (duplicates also in `fit`). Arrays have no names and are read by position. Version 0.1.0 rejected reordered DataFrames, following scikit-learn's convention.
 - **Target:** a Series target is accepted, including an ordered categorical for an ordinal target.
 - **Output:** `predict` / `predict_proba` can return a Series or DataFrame that keeps the input index, following scikit-learn's `set_output(transform="pandas")` convention. The fitted tree can be exported as a DataFrame (one row per node).
 - **Tests:** a dedicated pandas test suite covers all of the above.
@@ -155,14 +175,18 @@ pandas is **optional but first-class**: with pandas installed, the library works
 - Categories met only at prediction time get `unseen_code` (except new numbers of an ordinal predictor, section 2); the row stops at the first node that splits on that predictor and takes that node's prediction (section 2, "Tree growing").
 - Rows used in fitting (SPSS "Blank Handling"): target present, at least one predictor present, frequency and case weights present and positive.
 
-## 5. Performance backend: Agreed
+## 5. Performance backend
+*(Last changed: 15 Dec 2026)*
+
 **Cython** compiled code for summary-table building, category merging (Kass steps 2-3, Exhaustive CHAID), all statistical tests, the **tree-growing loop itself** and prediction (organisation: section 9.3). The chi-square and F p-values come from the library's own C functions, computed in log space so they stay exact where scipy's `logsf` underflows to -inf. No scipy at runtime.
 - Reason: a prototype measured 250-1000x faster than pure Python.
 - **Accuracy of the p-values (build step 1, 15 Dec 2026):** log p-values agree with 50-digit mpmath values to about 1e-14 of max(1, |log p|) over chi-square df 1-5000 and F df (1-200, 1-400,000, also non-integer), including tails far beyond where scipy returns -inf. Two techniques make this hold for the F test with many rows: Temme's form of the prefactors (no subtraction of large, nearly equal numbers), and, when x is close to 1 and the result is small, a continued fraction in double-double arithmetic that keeps x = 1 - y exact. Cost: about 0.1 us per chi-square p-value, 0.3-0.6 us per F p-value, up to about 7 us in the F tail with many rows. The build forbids fused multiply-add contraction (`-ffp-contract=off`), so results do not depend on compiler or CPU.
 - Why the growing loop is compiled too: in an ensemble, Python overhead per node (~50-100 us) multiplies by trees x nodes (e.g. 500 x 200 = 100,000 node steps, 5-10 s of pure overhead), so a whole tree must grow inside one compiled call. The baseline benchmark (section 12) confirmed this: with Python driving the tree, threads gave the prototype almost nothing.
 - Rejected: Numba (heavy llvmlite dependency, JIT warm-up), Rust/PyO3 (second language and toolchain), pure Python (too slow).
 
-## 6. Concurrency: Agreed
+## 6. Concurrency
+*(Last changed: 14 Dec 2026)*
+
 Python's standard library `concurrent.futures.ThreadPoolExecutor`. The compiled code releases the GIL, so the threads run in true parallel.
 - Reasons: no dependency; no pickling, processes or `__main__` guard; one control parameter (`n_jobs`); scales unchanged on free-threaded Python (3.13t/3.14t); all trees of an ensemble share the same encoded data read-only, with no copies.
 - Rejected:
@@ -171,14 +195,18 @@ Python's standard library `concurrent.futures.ThreadPoolExecutor`. The compiled 
   - multiprocessing: copying (each worker would hold its own copy of the dataset), slow start-up on Windows, duplicated memory.
   - raw C threads: two platform code paths for no gain.
 
-## 6a. The `n_jobs` parameter: Agreed
+## 6a. The `n_jobs` parameter
+*(Last changed: 14 Dec 2026)*
+
 `n_jobs` is the library's own constructor parameter. The name and meanings follow scikit-learn's convention; it is translated into `ThreadPoolExecutor(max_workers=...)`, with no joblib involved.
 - **Default: `n_jobs=-1` (all available cores).**
 - `None` or `1` = no threads (the sequential path); `-1` = all available cores (`os.process_cpu_count()` on 3.13+, else `os.cpu_count()`); `-2` = all but one, and so on; a positive number = that many threads.
 - Difference from scikit-learn: there, `None` means "1 unless inside a joblib `parallel_backend` block". The library cannot see that context without joblib, so `None` always means 1.
 - Consequence of the default: small fits still start no threads (section 8), but large fits use every core. When the estimator runs inside other parallel code (e.g. `GridSearchCV(n_jobs=k)`), the documentation must tell users to set `n_jobs=1` on the estimator to avoid oversubscription.
 
-## 7. Known limits of the thread pool, and mitigations: Agreed
+## 7. Known limits of the thread pool, and mitigations
+*(Last changed: 14 Dec 2026)*
+
 
 | # | Limit | Mitigation | When |
 |---|---|---|---|
@@ -193,7 +221,9 @@ Python's standard library `concurrent.futures.ThreadPoolExecutor`. The compiled 
 | 9 | Ctrl+C cannot interrupt GIL-free code | Long loops (tree growing, step 3 enumeration, row-effects iterations) check a cancel flag; shutdown cancels queued tasks | Initial design |
 | 10 | Free-threaded Python | Cython modules declared `freethreading_compatible`; compiled code holds no shared mutable state | Initial design |
 
-## 8. Adaptive dispatch (threaded vs sequential): Agreed
+## 8. Adaptive dispatch (threaded vs sequential)
+*(Last changed: 15 Dec 2026)*
+
 A **per-branch switch** chooses between the thread pool and in-thread execution.
 - **Decision rule:** an estimated-work model, not the row count alone: rows x predictors for table building, plus sum of categories² x classes for merging (more for Exhaustive CHAID and step 3). Compared against pool start-up (~0.2-1 ms) and per-task overhead (~5-20 us).
 - **Whole fit:** below the threshold no pool is created at all, which covers most small datasets and cross-validation fits.
@@ -215,7 +245,9 @@ A **per-branch switch** chooses between the thread pool and in-thread execution.
 
 ## 9. File structure: in progress (decided with the project owner, question by question)
 
-### 9.1 Repository layout: Agreed (flat layout since 16 Dec 2026; "src" layout before)
+### 9.1 Repository layout (flat layout since 16 Dec 2026; "src" layout before)
+*(Last changed: 16 Dec 2026)*
+
 ```
 fastchaid/              repository root
   pyproject.toml        package metadata + build system (section 9.6)
@@ -230,7 +262,9 @@ fastchaid/              repository root
 - **Known consequence:** with a normal (non-editable) install, Python started inside the repository root finds the uncompiled `fastchaid/` folder first and fails with an ImportError for `fastchaid._native`. Run such code from another folder. The release builds are not affected: cibuildwheel tests the wheels from a temporary folder holding only `tests/`, `docs/` and `pyproject.toml`.
 - Before 16 Dec 2026 the "src" layout was used, chosen because tests then always run against the installed, compiled package.
 
-### 9.2 Package modules: Agreed (split by responsibility, with a public `ensemble` subpackage)
+### 9.2 Package modules (split by responsibility, with a public `ensemble` subpackage)
+*(Last changed: 16 Dec 2026)*
+
 ```
 fastchaid/
   __init__.py       public API: CHAIDClassifier, CHAIDRegressor (single trees),
@@ -280,13 +314,17 @@ Data flow: `fit` -> estimator (parameter checks) -> `_encode` -> `_dispatch` -> 
 
 Reason: each module has one job, and the one-way imports prevent the tangle of the earlier attempt (a wrapper reaching into another file's internals).
 
-### 9.2a Importance module: Agreed (`_importance.py`, shared)
+### 9.2a Importance module (`_importance.py`, shared)
+*(Last changed: 14 Dec 2026)*
+
 - **One shared module** for single trees and ensembles, so CSI and the variance-based importance each exist in exactly one place.
 - **CSI:** sums and normalises the per-split statistics already stored in `_tree`'s arrays (numpy; cheap, done at the end of `fit`); ensembles average the per-tree results there too.
 - **Exact variance-based importance (section 11.2), computed at the end of every `fit`:** finding each predictor's groups and combining the group means is Python (numpy). The costly part, rows x groups predictions per predictor, runs in compiled code (`_native/_predict.pyx`), reached through `_dispatch`. The (predictor, group) batches are independent, so `_dispatch` runs them on the thread pool (same `n_jobs`, same adaptive switch as section 8).
 - Rejected: CSI as a method in `_tree.py` with the other measure in a separate module (CSI logic split between the tree and the ensemble base); the whole computation compiled in a separate `_native` module (the Python part is bookkeeping, prediction is already compiled, and it adds compiled code to test).
 
-### 9.3 Compiled code: Agreed (several Cython modules, ensemble-ready)
+### 9.3 Compiled code (several Cython modules, ensemble-ready)
+*(Last changed: 16 Dec 2026)*
+
 ```
 fastchaid/_native/
   __init__.py
@@ -311,7 +349,7 @@ fastchaid/_native/
   - It stays in Cython throughout, with bounds-checked debug builds and typed arrays.
   - scikit-learn's tree code uses the same pattern (several .pyx files connected through .pxd files, calling each other at C speed).
   - One door from Python (`_entry`) keeps the internals private.
-  - Exception (Agreed 15 Dec 2026, build plan): each compiled module may also expose a few small Python-callable test functions (names starting with `_test_`), used only by the test suite, so statistics, tables and merging can be tested on their own; library code still goes through `_entry` only.
+  - Exception (15 Dec 2026, build plan): each compiled module may also expose a few small Python-callable test functions (names starting with `_test_`), used only by the test suite, so statistics, tables and merging can be tested on their own; library code still goes through `_entry` only.
   - The math lives in a plain C header, the easiest piece to check against the formulas.
 - Python/C boundary:
   - Data passes once per fit without copying (codes as 1-2 byte integers column by column, row indexes, target, weights).
@@ -321,7 +359,9 @@ fastchaid/_native/
 - Rejected: one ~1,500-line .pyx (concerns blur together); a C core with thin Cython bindings (writing the algorithm in C, losing Cython's debug mode; reuse from other languages is not a goal).
 - Cost: about ten extra build-configuration lines; .pxd files must match the .pyx files (a mismatch fails at compile time).
 
-### 9.4 Tests and benchmarks: Agreed (flat folder; benchmarks inside tests/)
+### 9.4 Tests and benchmarks (flat folder; benchmarks inside tests/)
+*(Last changed: 12 Dec 2026)*
+
 ```
 tests/
   conftest.py              shared fixtures (incl. forcing threaded / sequential
@@ -351,18 +391,20 @@ tests/
 - **Benchmarks** live in the same folder as `test_bench_*.py` files, marked `@pytest.mark.benchmark` and **skipped by default**, so a normal `pytest` run checks correctness only. They run with `pytest --benchmark`.
 - Rejected: grouping by kind of test (unit / integration / reference / benchmarks) and mirroring the package folders; a separate `benchmarks/` folder at the root, either as plain scripts or with airspeed velocity (asv).
 - **What the benchmarks are for:** (1) showing fastchaid's speed against scikit-learn (section 12, feeding `docs/performance.md`); (2) measuring the dispatch thresholds of section 8 per platform; (3) catching slowdowns before a release. They take minutes on large data, which is why a normal `pytest` run skips them.
-- **Details: Agreed (12 Dec 2026):**
+- **Details (12 Dec 2026):**
   - The `--benchmark` flag and the marker are defined in `conftest.py`, and timing uses the standard library (`time.perf_counter`, best of several runs), so there is no plugin dependency (about 10 lines). Rejected for now: the `pytest-benchmark` plugin (statistics, run history and run-to-run comparison, at the cost of one more test-only dependency); it can be added later if comparing runs by eye becomes tedious, and the flag would then be renamed to avoid clashing with its `--benchmark-*` options.
   - `test_bench_dispatch.py` reports the measured thresholds for the platform it runs on; the built-in values in `_dispatch.py` are updated from those reports by hand for Windows and Linux (macOS uses the Linux values until measured).
   - Benchmarks also assert that the threaded and sequential paths give identical results on the data they time, so a speed run doubles as a large-data correctness check.
 
-### 9.5 Documentation: Agreed (Zensical; NumPy docstrings; design record split)
+### 9.5 Documentation (Zensical; NumPy docstrings; design record split)
+*(Last changed: 16 Dec 2026)*
+
 **Tool: Zensical** (settings in `zensical.toml` at the repository root), with API pages generated from docstrings by **mkdocstrings** (Python handler, `docstring_style: numpy`). All pages are plain Markdown.
 - Reasons (checked 11 Dec 2026):
   - Material for MkDocs is in maintenance mode (critical fixes and security updates only; end of life announced for 2027), so starting on it would likely mean migrating around the first release. Its team now develops Zensical, which reads MkDocs-style configurations.
   - Zensical's mkdocstrings support is still marked preliminary, but the library needs only the basics (four public classes, NumPy docstrings, cross-page links), and cross-references and an `objects.inv` inventory (for linking from other documentation sites) were added during 2026.
   - Faster builds for previewing while writing.
-- **Safeguards (Agreed):**
+- **Safeguards:**
   1. The Zensical version is **pinned** in the docs-only dependencies, so an update cannot silently break the site; upgrades are deliberate.
   2. The docs are **built with warnings treated as errors** as a step of the release checklist (section 13.4; the release workflow does not build the docs), so a broken API page or link stops the release.
 - **Fallback:** the same `docs/` pages build with MkDocs + Material (`mkdocs.yml`) if a Zensical gap blocks something; only the configuration file changes, not the Markdown or the docstrings.
@@ -376,7 +418,7 @@ tests/
 ```
 docs/
   index.md               what fastchaid is, installation, a 10-line example
-  user_guide/            6 pages (Agreed)
+  user_guide/            6 pages
     quickstart.md        install, first tree, predict; numpy and pandas
                          input and output (section 4a)
     algorithms.md        Kass 1980 steps, Exhaustive CHAID, target types,
@@ -395,21 +437,21 @@ docs/
   api/
     single_trees.md      ::: fastchaid.CHAIDClassifier / CHAIDRegressor
     ensemble.md          ::: fastchaid.ensemble.CHAIDClassifier / CHAIDRegressor
-  examples/              worked examples as Markdown pages (Agreed format, below)
+  examples/              worked examples as Markdown pages (format below)
   developer/
     design.md            architecture, threading, file structure,
                          rejected options (from this record)
     contributing.md      building from source, running tests and benchmarks
-  performance.md         speed and fit quality vs scikit-learn (Agreed)
-  changelog.md           what changed in each release (Agreed)
+  performance.md         speed and fit quality vs scikit-learn
+  changelog.md           what changed in each release
   references.md          Kass 1980, Biggs et al. 1991, SPSS guide, Saltelli
 ```
-- **Examples: Agreed (Markdown, run in tests).** Plain `.md` pages with `>>>` code blocks; pytest runs them as doctests (`--doctest-glob="*.md"`), so an example that stops working fails the test suite. No extra tools. Rejected: Jupyter notebooks (need a notebook plugin whose Zensical support is uncertain; hard to review in git); Python scripts included into pages (outputs not shown unless captured).
-- **`performance.md`: Agreed.** Speed and fit quality against scikit-learn, from the baseline benchmark (section 12) re-run on fastchaid; regenerated from `tests/test_bench_baseline.py` for each release, with the machine and versions stated.
-- **`changelog.md`: Agreed.** One section per release.
+- **Examples (Markdown, run in tests).** Plain `.md` pages with `>>>` code blocks; pytest runs them as doctests (`--doctest-glob="*.md"`), so an example that stops working fails the test suite. No extra tools. Rejected: Jupyter notebooks (need a notebook plugin whose Zensical support is uncertain; hard to review in git); Python scripts included into pages (outputs not shown unless captured).
+- **`performance.md`.** Speed and fit quality against scikit-learn, from the baseline benchmark (section 12) re-run on fastchaid; regenerated from `tests/test_bench_baseline.py` for each release, with the machine and versions stated.
+- **`changelog.md`.** One section per release.
 - Not added: an FAQ page.
-- **User guide: Agreed (6 pages, 11 Dec 2026)**, a mix of the 7-page and 3-page options: the pandas page is folded into the quickstart (assumption: the owner's list had no pandas page); CSI's definition sits in `algorithms.md`, while `feature_importance.md` covers using and interpreting it.
-- The rest of the layout (home page, two API pages, examples, developer section, references): **Agreed** (12 Dec 2026), as shown above.
+- **User guide (6 pages, 11 Dec 2026)**, a mix of the 7-page and 3-page options: the pandas page is folded into the quickstart (assumption: the owner's list had no pandas page); CSI's definition sits in `algorithms.md`, while `feature_importance.md` covers using and interpreting it.
+- The rest of the layout (home page, two API pages, examples, developer section, references): as shown above (12 Dec 2026).
 
 **This design record is split:** the user-facing parts (algorithms, the Kass / SPSS switch and defaults, ensembles, CSI and the variance-based importance) become `user_guide/` pages; the internal decisions (architecture, threading, file structure, rejected options) become `developer/design.md`. This project document remains the working record until then.
 
@@ -417,7 +459,9 @@ docs/
 - The estimators' docstrings are written out in full in each class (the four classes repeat the common parameter text), because mkdocstrings reads the source statically and cannot follow docstrings assembled at import time. `tests/test_docs.py` checks that every parameter of every estimator is documented.
 - The examples in `docs/*.md` and in the docstrings run through `tests/test_docs.py` (the standard library's doctest), so a plain `pytest` runs them without a `--doctest-glob` setting.
 
-### 9.6 Build system: Agreed (meson-python)
+### 9.6 Build system (meson-python)
+*(Last changed: 16 Dec 2026)*
+
 **Build backend: meson-python**, the backend numpy, scipy and scikit-learn build with. Meson compiles the Cython modules; `pyproject.toml` names meson-python as the build backend.
 
 Build files (one `meson.build` per folder that holds files to build or install):
@@ -440,7 +484,9 @@ CHAID/
 
 ---
 
-## 10. Ensembles: Agreed (bagging + boosting, in the first version)
+## 10. Ensembles (bagging + boosting, in the first version)
+*(Last changed: 14 Dec 2026)*
+
 Ensembles of CHAID trees are in the **first version**, following the "Ensembles Algorithms" chapter of the IBM SPSS Modeler Algorithms Guide, plus random predictor subsets. Exposed as `fastchaid.ensemble.CHAIDClassifier` / `CHAIDRegressor` (section 3a).
 
 ### 10.1 Bagging (SPSS: "enhance model stability"), extended with random predictor subsets
@@ -467,7 +513,9 @@ Ensembles of CHAID trees are in the **first version**, following the "Ensembles 
 - **Prediction:** routing rows through all trees is compiled code (`_native/_predict.pyx`).
 - Not included: SPSS's "very large datasets" mode (pass / stream / merge), a block-based scaling strategy that in SPSS requires Modeler Server.
 
-### 10.5 Ensemble options (decided one by one): Agreed
+### 10.5 Ensemble options (decided one by one)
+*(Last changed: 16 Dec 2026)*
+
 Parameters of `fastchaid.ensemble.CHAIDClassifier` / `CHAIDRegressor`, in addition to all single-tree parameters.
 
 | # | Parameter | Values | Default | Applies to |
@@ -480,7 +528,7 @@ Parameters of `fastchaid.ensemble.CHAIDClassifier` / `CHAIDRegressor`, in additi
 | 6 | `out_of_bag` | `False`, `True`, or a scoring function | `False` | bagging |
 | 7 | `random_state` (alias `seed`) | integer, `None` (fresh randomness), numpy random generator | `666` | both |
 
-**1. Ensemble type: Agreed**
+**1. Ensemble type**
 - Three interchangeable names, **mutually exclusive** (at most one may be set):
   - `ensemble="bagging" | "boosting"`: the main name;
   - `ensemble_method="bagging" | "boosting"`: alias;
@@ -490,35 +538,35 @@ Parameters of `fastchaid.ensemble.CHAIDClassifier` / `CHAIDRegressor`, in additi
 - `method` stays the tree algorithm (`"chaid"` / `"exhaustive"`) in all estimators, so it cannot be an alias here; `ensemble_method` takes that role.
 - For reference: SPSS's CHAID node scripting property for this is `objective = "Standard" | "Boosting" | "Bagging" | "psm"`.
 
-**2. Number of trees: Agreed**
+**2. Number of trees**
 - **Name: `n_estimators`** (scikit-learn's name; expected by GridSearchCV users).
 - **Default: automatic** (`n_estimators=None`): resolved at fit time to **10** for SPSS bagging and for boosting, and **100** when random predictor subsets are on (either scope). The value used is recorded after fitting (e.g. `n_estimators_`).
 - Values: integer >= 1. Applies to both ensemble types (bootstrap samples for bagging, rounds for boosting).
 - Sources: SPSS's default of 10 component models is confirmed in IBM's documentation (`COMPONENT_MODELS_N = 10**`, ENSEMBLES subcommand; CHAID node property `trails`, "Number of component models for boosting or bagging"). scikit-learn uses 100 for random forests.
 - Reason for the automatic default: 10 matches SPSS, but is too few once random subsets make each tree weaker and noisier.
 
-**3. Random predictor subsets: Agreed**
+**3. Random predictor subsets**
 - **Name: `max_features`** (scikit-learn's name, same values as its random forest).
 - **Values:** `None` = all predictors (SPSS bagging); integer = exactly that many; fraction (e.g. `0.3`) = that share; `"sqrt"` = sqrt(number of predictors); `"log2"` = log2(number of predictors).
 - **Default: `None` (SPSS bagging).** Random subsets are opt-in. Note: with the default scope (option 4), `max_features="sqrt"` alone gives a random subspace ensemble; a new subset at every split needs `max_features="sqrt", feature_scope="node"`.
 - **Bagging only**, as in SPSS; with boosting the option is rejected.
 - The Bonferroni adjustment counts only the predictors actually considered at a split, so the significance tests stay correct.
 
-**4. Scope of the random subset: Agreed**
+**4. Scope of the random subset**
 - **Name: `feature_scope`**, values `"tree"` | `"node"`.
 - `"tree"` (random subspace, Ho 1998): each tree draws its predictor set once and uses it throughout; every tree is an ordinary, readable CHAID tree on fewer predictors; less variety between trees.
 - `"node"` (as in Breiman 2001): a fresh random set at every split; most variety, usually most accurate; individual trees are harder to read.
 - **Default: `"tree"`** (keeps each tree individually interpretable).
 - Only meaningful when `max_features` is set (otherwise rejected if changed from the default); bagging only.
 
-**5. Combining rule: Agreed**
+**5. Combining rule**
 - **Name: `combining_rule`** (SPSS's term).
 - **Classifier:** `"voting"` (each tree votes; `predict_proba` = vote shares), `"highest_probability"` (the single most confident tree decides), `"highest_mean_probability"` (average the trees' class probabilities; soft voting, as in scikit-learn's random forests). **Default: `"voting"`** (SPSS Modeler's default for categorical targets; verified 15 Dec 2026, section 12.6).
 - **Regressor:** `"mean"` or `"median"`. **Default: `"mean"`** (SPSS default, confirmed: `COMBINING_RULE_CONTINUOUS = MEAN**`).
 - **Bagging only**; boosting always uses its weighted vote / weighted median, so the option is rejected there.
 - For reference: SPSS's CHAID node properties are `set_ensemble_method = "Voting" | "HighestProbability" | "HighestMeanProbability"` and `range_ensemble_method = "Mean" | "Median"`.
 
-**6. Out-of-bag scoring: Agreed**
+**6. Out-of-bag scoring**
 - **Name: `out_of_bag`**; values `False`, `True`, or a scoring function.
 - **Default: `False`** (opt-in; no extra pass unless asked).
 - Each row is predicted only by the trees whose bootstrap sample left it out (frequency weight 0; about 37% of rows per tree), combined with the chosen `combining_rule`. Gives an honest accuracy estimate without a separate test set.
@@ -526,7 +574,7 @@ Parameters of `fastchaid.ensemble.CHAIDClassifier` / `CHAIDRegressor`, in additi
 - Cost: one extra compiled prediction pass, plus tracking which rows each tree left out (stored, or recomputed from the tree's seed).
 - **Bagging only**; boosting has no out-of-bag rows, so the option is rejected there.
 
-**7. Random seed: Agreed**
+**7. Random seed**
 - **Name: `random_state`** (scikit-learn's name), with **`seed` as an alias**.
 - **Default: `random_state=666`** (shown in the signature), so every fit is reproducible out of the box. `seed` defaults to `None`.
 - **Values:** an integer (reproducible); `None` (scikit-learn's meaning: fresh randomness on every fit, for deliberately non-reproducible runs); a numpy random generator (for users managing their own random streams).
@@ -546,13 +594,17 @@ Formulas from the owner's copy of the SPSS Modeler Algorithms Guide, "Ensembles 
 - **Out-of-bag:** `oob_score_`, `oob_decision_function_` (classifier) / `oob_prediction_` (regressor), NaN for rows that no tree left out; in-bag rows are kept as packed bits during `fit` only.
 - **scikit-learn checks** pass for bagging and boosting. The one exception is the bagging classifier's weights-versus-repeated-rows check: weighted bootstrap samples differ from samples of repeated rows (scikit-learn's own random forests have the same exception).
 
-## 11. Predictor importance: Agreed
+## 11. Predictor importance
+*(Last changed: 12 Dec 2026)*
+
 For **single trees and ensembles** alike, in `_importance.py` (section 9.2a):
 - **First version: chi-square importance (CSI)**, `feature_importances_` (alias `feature_importance`), free at `fit` (11.1).
 - **First version: exact variance-based importance**, a fitted attribute computed from the training data (11.2; agreed 12 Dec 2026). It replaces SPSS's Monte Carlo sensitivity, which was deferred on 11 Dec and dropped on 12 Dec 2026.
 
-### 11.1 Chi-square importance (CSI): the `feature_importances_` attribute: Agreed
-**Names: Agreed (12 Dec 2026):** `feature_importances_` (scikit-learn's name, so tools that read it keep working) with the alias **`feature_importance`**. The alias is a read-only property returning the same array (see 11.4).
+### 11.1 Chi-square importance (CSI): the `feature_importances_` attribute
+*(Last changed: 12 Dec 2026)*
+
+**Names (12 Dec 2026):** `feature_importances_` (scikit-learn's name, so tools that read it keep working) with the alias **`feature_importance`**. The alias is a read-only property returning the same array (see 11.4).
 
 **Name: chi-square importance (CSI).** It is *not* called "MDI" (mean decrease in impurity, scikit-learn's measure): CHAID does not split on impurity, and CSI is built from CHAID's own split tests.
 
@@ -588,7 +640,9 @@ CSI agreed with variance-based (SPSS-style) importance and with the true effects
 - **"LogWorth"** (node share x −log₁₀ adjusted p): a p-value already grows more extreme with node size, so weighting by node share counts size twice and the root split dominates (0.15 / 0.85 on the test above, against a truth of about 0.47 / 0.53).
 - **Raw X² without the df correction:** chance-level splits (small nodes, many groups) would contribute.
 
-### 11.2 Exact variance-based importance: Agreed (replaces SPSS sensitivity)
+### 11.2 Exact variance-based importance (replaces SPSS sensitivity)
+*(Last changed: 13 Dec 2026)*
+
 **Decision (12 Dec 2026):** the library computes variance-based importance **exactly**. SPSS's sensitivity method (the Monte Carlo procedure of the SPSS guide) and Monte Carlo sampling in general are **not used anywhere** in the library. Seeding remains only where randomness is part of the method itself: ensembles (`random_state` / `seed`, section 10.5 option 7).
 
 **What it measures.** Sⱼ = V(E(f | Xⱼ)) / V(f): the share of the model's prediction variance explained by predictor j alone, with Xⱼ taken as independent of the other predictors (first-order sensitivity; Saltelli 2002). This is the same quantity the SPSS guide estimates by sampling, so it is comparable with SPSS's "Predictor Importance" chart up to SPSS's sampling noise. It is computed from the training data during `fit` (see API below).
@@ -598,8 +652,8 @@ CSI agreed with variance-based (SPSS-style) importance and with the true effects
 **Computation.**
 - For each group g of Xⱼ: E(f | Xⱼ in g) = the mean prediction over all rows of the data, with column j set to g.
 - Sⱼ = the variance of these means across groups (each group weighted by its share of rows), divided by the variance of f over the rows.
-- Categorical target: f = each category's predicted probability (**Agreed**; a 0/1 indicator of the predicted class can have zero variance, e.g. when every row is predicted "no default"); Sⱼ per category, averaged.
-- Ensembles: f = the ensemble's combined prediction (**Agreed**; one run, not one per tree).
+- Categorical target: f = each category's predicted probability (a 0/1 indicator of the predicted class can have zero variance, e.g. when every row is predicted "no default"); Sⱼ per category, averaged.
+- Ensembles: f = the ensemble's combined prediction (one run, not one per tree).
 - Normalised to sum to 1. Never negative; no sampling, seed, convergence loop or clipping; the same data always gives the same result, for any row order and any `n_jobs`.
 - Weights (Proposed): means and shares weighted by frequency weights, as if the data were expanded; case weights not used.
 - Cost: rows x groups predictions per predictor, in the compiled prediction code (`_native/_predict.pyx`) through `_dispatch`; the (predictor, group) batches are independent, so they run on the thread pool.
@@ -608,11 +662,11 @@ CSI agreed with variance-based (SPSS-style) importance and with the true effects
 
 **Caveat (same as SPSS's).** Accurate for independent predictors and models without interactions; otherwise the ranking is still meaningful but values may be off.
 
-**Ships in the first version: Agreed (12 Dec 2026).**
+**Ships in the first version (12 Dec 2026).**
 
-**API: Agreed rule (12 Dec 2026): importances exist only on a fitted model.** Like `feature_importances_`, the variance-based importance is a **fitted attribute**, computed during `fit` from the training data (encoded once, already in memory), not a method called with new data. **Name: Agreed (12 Dec 2026): `predictor_importance`** (SPSS's term for this measure). Implemented as a read-only property (see 11.4). Rejected: `variance_importances_`; a method or a separate function taking `X` (e.g. `model.variance_importance(X_test)`).
+**API rule (12 Dec 2026): importances exist only on a fitted model.** Like `feature_importances_`, the variance-based importance is a **fitted attribute**, computed during `fit` from the training data (encoded once, already in memory), not a method called with new data. **Name (12 Dec 2026): `predictor_importance`** (SPSS's term for this measure). Implemented as a read-only property (see 11.4). Rejected: `variance_importances_`; a method or a separate function taking `X` (e.g. `model.variance_importance(X_test)`).
 
-**When it is computed: Agreed (13 Dec 2026): always, during `fit`.**
+**When it is computed (13 Dec 2026): always, during `fit`.**
 - At the end of `fit` (for a single tree), a hidden method (e.g. `_compute_predictor_importance()`) computes the result from the training data, which is still in memory, and stores it in a hidden attribute; `predictor_importance` returns it (11.4).
 - Nothing is kept after `fit`: no training data stays in the model, and a saved model file contains the result but no training rows.
 - Always available on a fitted model, including after saving and loading; no switch parameter.
@@ -735,22 +789,30 @@ Same machine class (cloud workspace, 2 cores, Linux, Python 3.13.18), same data,
 - **Boosting, continuous target** is the slowest model (400k rows: 23-27 s for 10 rounds), because AdaBoost's weighted median is not linear, so the exact importance recomputes the combined prediction for every predictor code.
 - Threads: 2 cores give 1.2-1.3x on single trees (encoding and parts of the importance are sequential) and 1.5x on bagging; a machine with more cores is still needed for the near-linear target.
 
-## 13. Release: in progress
+## 13. Release: 0.1.0 published (18 Dec 2026)
 
-### 13.1 Licence: Agreed (BSD-3-Clause, 14 Dec 2026)
+**fastchaid 0.1.0 is on PyPI** (https://pypi.org/project/fastchaid/), published by the release workflow from the tag `0.1.0` (pushed by the owner) after the owner approved the `pypi` environment. 16 files: 15 wheels (Windows x64, Linux x64, Linux ARM; CPython 3.12, 3.13, 3.14, 3.14t, 3.13t) and the source archive, each with a signed attestation; requires Python >= 3.12. A TestPyPI dry run of the same files succeeded first (18 Dec 2026). Classifiers at release: Development Status 3 - Alpha; Windows and Linux (macOS dropped for now); Free Threading 2 - Beta; topics Artificial Intelligence and Information Analysis.
+
+### 13.1 Licence (BSD-3-Clause, 14 Dec 2026)
+*(Last changed: 15 Dec 2026)*
+
 - **BSD-3-Clause**, the licence of numpy, scipy, scikit-learn and pandas. Anyone may use, change and redistribute fastchaid, including in closed commercial software (e.g. at banks), as long as they keep the copyright notice and licence text; the owner's name may not be used to endorse their products.
 - Files: `LICENSE` at the repository root (full text); in `pyproject.toml`, `license = "BSD-3-Clause"` and `license-files = ["LICENSE"]` (the current packaging standard, an SPDX expression); the licence is included in every wheel and source archive.
 - Sources: the algorithms come from Kass (1980), Biggs, de Ville & Suen (1991) and the IBM SPSS Modeler Algorithms Guide; they are cited in `docs/references.md`, and no text or code from the SPSS guide or other packages is copied.
 - Rejected: MIT (practically the same freedoms, without the no-endorsement clause), Apache-2.0 (adds a patent grant, longer, changed files must be marked), GPL / LGPL (copyleft; many companies avoid it, and it does not fit the scikit-learn ecosystem).
-- Copyright notice: **"Copyright (c) 2026, TheInexorable"** (Agreed, 15 Dec 2026).
+- Copyright notice: **"Copyright (c) 2026, TheInexorable"** (15 Dec 2026).
 
-### 13.2 Versioning: Agreed (15 Dec 2026)
+### 13.2 Versioning (15 Dec 2026)
+*(Last changed: 17 Dec 2026)*
+
 - **Semantic versioning, MAJOR.MINOR.PATCH, starting at 0.1.0.** 0.x while the API may still change (a MINOR bump may then change the API); PATCH = bug fixes only; **1.0.0** once the API is declared stable; after that, a breaking change bumps MAJOR.
 - The first release 0.1.0 contains: single trees (CHAID, Exhaustive CHAID; nominal, ordinal, continuous targets), ensembles (bagging, boosting), CSI and `predictor_importance`.
 - **Single source: `pyproject.toml`** (`version = "0.1.0"` under `[project]`). `fastchaid.__version__` reads it from the installed package metadata (`importlib.metadata.version("fastchaid")`); `meson.build` does not repeat it. A release is one commit that changes this line and adds the `changelog.md` section, then a git tag `0.1.0`: the version exactly, with no `v` in front (the owner's choice, 17 Dec 2026).
 - Rejected: starting at 1.0.0 (declares the API stable before anyone has used it); calendar versions (say when, not whether something breaks); version taken from the git tag (needs a git-based tool, odd versions for untagged builds).
 
-### 13.3 Continuous integration, wheels and publishing: Agreed (15 Dec 2026; publishing changed by the owner on 16 Dec 2026)
+### 13.3 Continuous integration, wheels and publishing (15 Dec 2026; publishing changed by the owner on 16 Dec 2026)
+*(Last changed: 23 Dec 2026)*
+
 - **No test runs on push or pull requests.** Tests run on the owner's machine and inside the release workflow.
 - **Release workflow** (`.github/workflows/release.yml`, 16 Dec 2026):
   - run by hand (Actions tab -> release -> Run workflow): builds and tests every wheel and the source archive, **publishes nothing to PyPI** (the publish job runs only for a pushed tag, also when a tag is picked for a manual run);
