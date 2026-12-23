@@ -34,6 +34,10 @@ MAX_CATEGORIES = 65533                      # uint16 codes, two kept for missing
 def columns_of(X):
     """(names, columns, n_rows, from_dataframe) of a 2-D input."""
     if is_dataframe(X):
+        if not X.columns.is_unique:
+            repeated = list(X.columns[X.columns.duplicated()].unique())
+            raise ValueError("X has duplicated column names, which must be unique: "
+                             + _listed(repeated))
         names = [str(c) for c in X.columns]
         cols = [X.iloc[:, j] for j in range(X.shape[1])]
         return names, cols, X.shape[0], True
@@ -46,6 +50,29 @@ def columns_of(X):
                          "feature or array.reshape(1, -1) if it contains a single sample.")
     names = [f"x{j}" for j in range(arr.shape[1])]
     return names, [arr[:, j] for j in range(arr.shape[1])], arr.shape[0], False
+
+
+def _listed(names, limit=10):
+    """The first names as text, for error messages."""
+    text = ", ".join(repr(c) for c in names[:limit])
+    return text if len(names) <= limit else f"{text}, ... ({len(names)} in total)"
+
+
+def column_order(fitted, names):
+    """Position in ``names`` of every fitted column name. The order may differ
+    from the one in fit; missing or additional names are an error."""
+    position = {c: j for j, c in enumerate(names)}
+    missing = [c for c in fitted if c not in position]
+    known = set(fitted)
+    extra = [c for c in names if c not in known]
+    if missing or extra:
+        message = "The feature names should match those that were passed during fit."
+        if missing:
+            message += f" Missing: {_listed(missing)}."
+        if extra:
+            message += f" Not seen in fit: {_listed(extra)}."
+        raise ValueError(message)
+    return [position[c] for c in fitted]
 
 
 def _is_missing_scalar(v):
@@ -349,14 +376,16 @@ class Encoder:
         names, cols, n, _ = columns_of(X)
         return np.column_stack([isna(c) for c in cols]) if cols else np.zeros((n, 0), bool)
 
-    def transform(self, X, check_names=True):
+    def transform(self, X, match_names=True):
+        """Codes of X, one row per predictor in the order of fit. With
+        ``match_names``, the columns of a DataFrame are found by name if the
+        encoder was fitted on a DataFrame; otherwise columns go by position."""
         names, cols, n, from_df = columns_of(X)
+        if match_names and from_df and self.from_dataframe:
+            cols = [cols[j] for j in column_order(self.feature_names, names)]
         if len(cols) != self.n_features:
             raise ValueError(f"X has {len(cols)} features, but the model was fitted with "
                              f"{self.n_features}")
-        if check_names and from_df and self.from_dataframe and names != self.feature_names:
-            raise ValueError("the feature names of X differ from those seen in fit: "
-                             f"{names} != {self.feature_names}")
         codes = np.empty((self.n_features, n), dtype=np.uint16)
         for j, (enc, col) in enumerate(zip(self.columns, cols)):
             codes[j] = enc.transform(col)

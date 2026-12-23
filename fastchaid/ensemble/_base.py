@@ -114,6 +114,7 @@ class _EnsembleBase(_CHAIDBase):
         Parameters
         ----------
         X : array-like or DataFrame of shape (n_samples, n_features)
+            The column names of a DataFrame must be unique.
         y : array-like of shape (n_samples,)
         sample_weight : array-like of shape (n_samples,), default=None
             Frequency weights.

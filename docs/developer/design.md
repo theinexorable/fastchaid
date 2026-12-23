@@ -140,6 +140,7 @@ pandas is **optional but first-class**: with pandas installed, the library works
   - categorical columns: ordered ones become ordinal predictors, unordered ones nominal;
   - pandas 3 string columns;
   - nullable types (`Int64`, `boolean`) and `pd.NA`, all treated as missing.
+- **Column order (Agreed, 23 Dec 2026):** a model fitted on a DataFrame matches the columns of a new DataFrame **by name**, in any order. Missing, additional or duplicated column names are an error (duplicates also in `fit`). Arrays have no names and are read by position. Version 0.1.0 rejected reordered DataFrames, following scikit-learn's convention.
 - **Target:** a Series target is accepted, including an ordered categorical for an ordinal target.
 - **Output:** `predict` / `predict_proba` can return a Series or DataFrame that keeps the input index, following scikit-learn's `set_output(transform="pandas")` convention. The fitted tree can be exported as a DataFrame (one row per node).
 - **Tests:** a dedicated pandas test suite covers all of the above.

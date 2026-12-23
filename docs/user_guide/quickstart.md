@@ -92,6 +92,36 @@ index:
 
 ```
 
+### Column order when predicting
+
+A model fitted on a DataFrame finds the columns of a new DataFrame **by
+name**, so their order does not matter. Missing, additional or duplicated
+column names are an error:
+
+```python
+>>> reordered = df[["amount", "grade"]]
+>>> bool((clf.predict(reordered) == clf.predict(df)).all())
+True
+
+```
+
+A NumPy array has no column names, so its columns are read **by position**:
+they must be in the order used in `fit`, and fastchaid cannot detect that two
+of them were swapped. (If the model was fitted on a DataFrame, predicting from
+an array gives a warning.) When you convert a DataFrame to an array, select
+the columns in a saved order first:
+
+```python
+>>> columns = ["amount", "score"]          # save this list with the model
+>>> data = pd.DataFrame({"score": rng.normal(size=n), "amount": rng.normal(size=n)})
+>>> model = CHAIDClassifier().fit(data[columns].to_numpy(), data["amount"] > 0)
+>>> bool(model.score(data[columns].to_numpy(), data["amount"] > 0) > 0.9)
+True
+>>> bool(model.score(data.to_numpy(), data["amount"] > 0) > 0.9)   # wrong order
+False
+
+```
+
 ## Weights
 
 `fit` takes `sample_weight`, the frequency weights (a weight of 2 counts a

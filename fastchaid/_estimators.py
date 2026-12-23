@@ -175,7 +175,7 @@ class _CHAIDBase:
                              "or a positive weight")
         encoder.fit(X, predictor_types=self.predictor_types, freq=f,
                     max_bins=self.max_bins, row_mask=usable)
-        codes = encoder.transform(X, check_names=False)
+        codes = encoder.transform(X, match_names=False)
         n_codes, kind, missing_code = encoder.arrays()
         self.encoder_ = encoder
         self.n_features_in_ = encoder.n_features
@@ -215,20 +215,19 @@ class _CHAIDBase:
         _reject_complex(cols)
         fitted_names = getattr(self, "feature_names_in_", None)
         has_names = from_df and all(isinstance(c, str) for c in X.columns)
+        match_names = fitted_names is not None and has_names
+        if match_names:
+            _encode.column_order(list(fitted_names), names)   # raises if they differ
         if len(cols) != self.n_features_in_:
             raise ValueError(f"X has {len(cols)} features, but {type(self).__name__} is "
                              f"expecting {self.n_features_in_} features as input.")
-        if fitted_names is not None and has_names:
-            if list(fitted_names) != names:
-                raise ValueError("The feature names should match those that were passed "
-                                 "during fit.")
-        elif fitted_names is not None:
+        if fitted_names is not None and not has_names:
             warnings.warn(f"X does not have valid feature names, but {type(self).__name__} "
                           "was fitted with feature names", UserWarning, stacklevel=3)
-        elif has_names:
+        elif has_names and fitted_names is None:
             warnings.warn(f"X has feature names, but {type(self).__name__} was fitted "
                           "without feature names", UserWarning, stacklevel=3)
-        return self.encoder_.transform(X, check_names=False)
+        return self.encoder_.transform(X, match_names=match_names)
     # -- importances (section 11.4: read-only properties, results stored by fit)
     @property
     def feature_importance(self):
@@ -491,6 +490,7 @@ class CHAIDClassifier(_ClassifierMixin, _SingleTree):
         ----------
         X : array-like or DataFrame of shape (n_samples, n_features)
             Predictors; missing values (NaN, None, pd.NA) are allowed.
+            The column names of a DataFrame must be unique.
         y : array-like of shape (n_samples,)
             Class labels; rows with a missing label are not used.
         sample_weight : array-like of shape (n_samples,), default=None
@@ -614,6 +614,7 @@ class CHAIDRegressor(_RegressorMixin, _SingleTree):
         ----------
         X : array-like or DataFrame of shape (n_samples, n_features)
             Predictors; missing values (NaN, None, pd.NA) are allowed.
+            The column names of a DataFrame must be unique.
         y : array-like of shape (n_samples,)
             Target values; rows with a missing value are not used.
         sample_weight : array-like of shape (n_samples,), default=None
