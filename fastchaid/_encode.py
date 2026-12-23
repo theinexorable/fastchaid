@@ -58,13 +58,15 @@ def _listed(names, limit=10):
     return text if len(names) <= limit else f"{text}, ... ({len(names)} in total)"
 
 
-def column_order(fitted, names):
-    """Position in ``names`` of every fitted column name. The order may differ
-    from the one in fit; missing or additional names are an error."""
-    position = {c: j for j, c in enumerate(names)}
-    missing = [c for c in fitted if c not in position]
-    known = set(fitted)
-    extra = [c for c in names if c not in known]
+def column_order(fitted, labels):
+    """Position in ``labels`` of every fitted column label. Labels may be of
+    any type (text, numbers, dates, tuples, ...) and are compared as pandas
+    compares them. The order may differ from the one in fit; missing or
+    additional labels are an error."""
+    old, new = pd.Index(fitted), pd.Index(labels)
+    order = new.get_indexer(old)
+    missing = list(old[order < 0])
+    extra = list(new[old.get_indexer(new) < 0])
     if missing or extra:
         message = "The feature names should match those that were passed during fit."
         if missing:
@@ -72,7 +74,7 @@ def column_order(fitted, names):
         if extra:
             message += f" Not seen in fit: {_listed(extra)}."
         raise ValueError(message)
-    return [position[c] for c in fitted]
+    return order
 
 
 def _is_missing_scalar(v):
@@ -351,12 +353,17 @@ class ColumnEncoder:
 class Encoder:
     """Codes of all predictors, fitted once and reused by ``predict``."""
 
+    # DataFrame.columns as passed to fit, whatever the labels are; None after
+    # fitting on an array, and in models saved by version 0.1.0
+    column_labels = None
+
     def fit(self, X, predictor_types=None, freq=None, max_bins=10, row_mask=None):
         names, cols, n, from_df = columns_of(X)
         if n == 0 or not cols:
             raise ValueError("X has no rows or no columns")
         self.feature_names = names
         self.from_dataframe = from_df
+        self.column_labels = list(X.columns) if from_df else None
         types = _resolve_types(names, cols, predictor_types)
         freq = np.ones(n) if freq is None else np.asarray(freq, dtype=float)
         mask = np.ones(n, dtype=bool) if row_mask is None else row_mask
@@ -376,13 +383,17 @@ class Encoder:
         names, cols, n, _ = columns_of(X)
         return np.column_stack([isna(c) for c in cols]) if cols else np.zeros((n, 0), bool)
 
-    def transform(self, X, match_names=True):
-        """Codes of X, one row per predictor in the order of fit. With
-        ``match_names``, the columns of a DataFrame are found by name if the
-        encoder was fitted on a DataFrame; otherwise columns go by position."""
+    def transform(self, X):
+        """Codes of X, one row per predictor in the order of fit. If the
+        encoder was fitted on a DataFrame, the columns of a DataFrame are found
+        by name; otherwise columns go by position."""
         names, cols, n, from_df = columns_of(X)
-        if match_names and from_df and self.from_dataframe:
-            cols = [cols[j] for j in column_order(self.feature_names, names)]
+        if from_df and self.from_dataframe:
+            if self.column_labels is None:      # saved by 0.1.0: names as text only
+                order = column_order(self.feature_names, names)
+            else:
+                order = column_order(self.column_labels, list(X.columns))
+            cols = [cols[j] for j in order]
         if len(cols) != self.n_features:
             raise ValueError(f"X has {len(cols)} features, but the model was fitted with "
                              f"{self.n_features}")

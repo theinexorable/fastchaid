@@ -95,7 +95,9 @@ index:
 ### Column order when predicting
 
 A model fitted on a DataFrame finds the columns of a new DataFrame **by
-name**, so their order does not matter. Missing, additional or duplicated
+name**, so their order does not matter. Names can be anything pandas allows as
+a column label (text, numbers, dates, ...); the number `1` and the text `"1"`
+are different names. Missing, additional or duplicated
 column names are an error:
 
 ```python
@@ -107,8 +109,8 @@ True
 
 A NumPy array has no column names, so its columns are read **by position**:
 they must be in the order used in `fit`, and fastchaid cannot detect that two
-of them were swapped. (If the model was fitted on a DataFrame, predicting from
-an array gives a warning.) When you convert a DataFrame to an array, select
+of them were swapped. (If the model was fitted on a DataFrame whose column
+names are all text, predicting from an array gives a warning.) When you convert a DataFrame to an array, select
 the columns in a saved order first:
 
 ```python

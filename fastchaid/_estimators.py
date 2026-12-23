@@ -175,7 +175,7 @@ class _CHAIDBase:
                              "or a positive weight")
         encoder.fit(X, predictor_types=self.predictor_types, freq=f,
                     max_bins=self.max_bins, row_mask=usable)
-        codes = encoder.transform(X, match_names=False)
+        codes = encoder.transform(X)
         n_codes, kind, missing_code = encoder.arrays()
         self.encoder_ = encoder
         self.n_features_in_ = encoder.n_features
@@ -215,19 +215,18 @@ class _CHAIDBase:
         _reject_complex(cols)
         fitted_names = getattr(self, "feature_names_in_", None)
         has_names = from_df and all(isinstance(c, str) for c in X.columns)
-        match_names = fitted_names is not None and has_names
-        if match_names:
-            _encode.column_order(list(fitted_names), names)   # raises if they differ
+        if from_df and self.encoder_.from_dataframe:
+            return self.encoder_.transform(X)       # matches the columns by name
         if len(cols) != self.n_features_in_:
             raise ValueError(f"X has {len(cols)} features, but {type(self).__name__} is "
                              f"expecting {self.n_features_in_} features as input.")
-        if fitted_names is not None and not has_names:
+        if fitted_names is not None:
             warnings.warn(f"X does not have valid feature names, but {type(self).__name__} "
                           "was fitted with feature names", UserWarning, stacklevel=3)
-        elif has_names and fitted_names is None:
+        elif has_names:
             warnings.warn(f"X has feature names, but {type(self).__name__} was fitted "
                           "without feature names", UserWarning, stacklevel=3)
-        return self.encoder_.transform(X, match_names=match_names)
+        return self.encoder_.transform(X)
     # -- importances (section 11.4: read-only properties, results stored by fit)
     @property
     def feature_importance(self):

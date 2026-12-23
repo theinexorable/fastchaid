@@ -1,6 +1,8 @@
 """pandas input (design record, section 4a). Step 5: encoding; later steps add
 fit / predict with pandas objects."""
 
+import pickle
+
 import numpy as np
 import pytest
 
@@ -171,6 +173,42 @@ def test_dataframe_columns_are_matched_by_name(model):
         if hasattr(model, method):
             assert np.array_equal(getattr(model, method)(swapped), getattr(model, method)(X))
     assert model.score(swapped, y) == model.score(X, y) > 0.99
+
+
+LABELS = {
+    "numbers": [0, 1],
+    "floats and NaN": [0.5, np.nan],
+    "number and text": [1, "1"],
+    "dates": list(pd.to_datetime(["2026-01-01", "2026-02-01"])),
+    "MultiIndex": pd.MultiIndex.from_tuples([("x", 1), ("x", 2)]),
+    "categorical": pd.CategoricalIndex(["p", "q"]),
+}
+
+
+@pytest.mark.parametrize("labels", LABELS.values(), ids=LABELS.keys())
+@pytest.mark.parametrize("model", all_estimators())
+def test_column_labels_of_any_type_are_matched(model, labels):
+    X, y = two_columns(model)
+    X.columns = labels
+    model.fit(X, y)
+    model = pickle.loads(pickle.dumps(model))
+    swapped = X.iloc[:, [1, 0]]
+    assert np.array_equal(model.predict(swapped), model.predict(X))
+    assert model.score(swapped, y) > 0.99
+    with pytest.raises(ValueError, match="feature names.*Missing"):
+        model.predict(X.iloc[:, [0]])
+    with pytest.raises(ValueError, match="feature names.*Not seen in fit: 'other'"):
+        model.predict(X.set_axis([X.columns[0], "other"], axis=1))
+    with pytest.raises(ValueError, match="duplicated column names"):
+        model.predict(X.iloc[:, [0, 1, 0]])
+
+
+def test_numbers_and_text_are_different_names():
+    X, y = two_columns(None)
+    X.columns = [0, 1]
+    enc = E.Encoder().fit(X)
+    with pytest.raises(ValueError, match="Missing: 0, 1. Not seen in fit: '0', '1'"):
+        enc.transform(X.set_axis(["0", "1"], axis=1))
 
 
 @pytest.mark.parametrize("model", all_estimators())
