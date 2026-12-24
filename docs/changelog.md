@@ -2,6 +2,17 @@
 
 All notable changes, one section per release ([semantic versioning](https://semver.org/)).
 
+## 0.1.2 (unreleased)
+
+### Fixed
+
+- A model saved by 0.1.0 whose column names are different but have the same
+  text (the number `1` and the text `"1"`) failed on a DataFrame with an unclear
+  pandas error in 0.1.1. The error now explains the cause: 0.1.0 stored names as
+  text, so such columns cannot be told apart. Refit the model, or predict from a
+  NumPy array with the columns in the order used in `fit`. Models fitted with
+  0.1.1 or later are not affected.
+
 ## 0.1.1 (2026-12-23)
 
 ### Added

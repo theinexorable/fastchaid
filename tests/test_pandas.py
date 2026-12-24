@@ -203,6 +203,35 @@ def test_column_labels_of_any_type_are_matched(model, labels):
         model.predict(X.iloc[:, [0, 1, 0]])
 
 
+def saved_by_0_1_0(model):
+    """The model as 0.1.0 pickled it: without the attributes added in 0.1.1."""
+    for name in ("column_labels", "seen"):
+        del model.encoder_.__dict__[name]
+    for column in model.encoder_.columns:
+        column.__dict__.pop("_by_value", None)
+    del model.__dict__["warn_unseen"]
+    return pickle.loads(pickle.dumps(model))
+
+
+@pytest.mark.parametrize("model", all_estimators())
+def test_model_saved_by_0_1_0(model):
+    X, y = two_columns(model)
+    expected = model.fit(X, y).predict(X)
+    old = saved_by_0_1_0(model)
+    assert np.array_equal(old.predict(X[["b", "a"]]), expected)
+
+
+@pytest.mark.parametrize("model", all_estimators())
+def test_model_saved_by_0_1_0_with_ambiguous_names(model):
+    X, y = two_columns(model)
+    X.columns = [1, "1"]
+    expected = model.fit(X, y).predict(X)
+    old = saved_by_0_1_0(model)
+    with pytest.raises(ValueError, match="saved by fastchaid 0.1.0.*'1'.*Refit"):
+        old.predict(X)
+    assert np.array_equal(old.predict(X.to_numpy()), expected)
+
+
 def test_numbers_and_text_are_different_names():
     X, y = two_columns(None)
     X.columns = [0, 1]

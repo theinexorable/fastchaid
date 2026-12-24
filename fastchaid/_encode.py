@@ -422,6 +422,15 @@ class Encoder:
         names, cols, n, from_df = columns_of(X)
         if from_df and self.from_dataframe:
             if self.column_labels is None:      # saved by 0.1.0: names as text only
+                if len(set(self.feature_names)) < len(self.feature_names):
+                    twice = sorted({c for c in self.feature_names
+                                    if self.feature_names.count(c) > 1})
+                    raise ValueError(
+                        "This model was saved by fastchaid 0.1.0, which stored column names "
+                        "as text, and several of its columns have the same text: "
+                        f"{_listed(twice)}. Its columns cannot be matched by name. Refit the "
+                        "model, or pass a NumPy array with the columns in the order used in "
+                        "fit.")
                 order = column_order(self.feature_names, names)
             else:
                 order = column_order(self.column_labels, list(X.columns))
